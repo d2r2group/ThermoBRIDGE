@@ -5,6 +5,8 @@
 //   node scripts/exportSystems.mjs > systems.json
 // With `--system <file.json>`, a system file that Export writes (or a TDB export's ZIP holds), it
 // writes that system alone, with its name as its id (§9 phase 20).
+// With `--path`, it writes instead each preset's cooling path (§9 phase 22) at three X₀: H_lat at
+// points of the path, and the system's database as the app's TDB export writes it.
 
 // @ts-check
 
@@ -30,6 +32,14 @@ const { sliceHull } = await load("/src/physics/hull.ts");
 const { criticalT } = await load("/src/physics/gibbs.ts");
 /** @type {typeof import("../src/ui/systemFile")} */
 const { parseSystemFile } = await load("/src/ui/systemFile.ts");
+/** @type {typeof import("../src/physics/boundaries")} */
+const { boundaries } = await load("/src/physics/boundaries.ts");
+/** @type {typeof import("../src/physics/path")} */
+const { coolingPath } = await load("/src/physics/path.ts");
+/** @type {typeof import("../src/physics/enthalpy")} */
+const { latentEnthalpy } = await load("/src/physics/enthalpy.ts");
+/** @type {typeof import("../src/ui/tdb")} */
+const { toTdb } = await load("/src/ui/tdb.ts");
 
 /**
  * The event checks sit this far below and above each event, K: 0.5 K, and 10 K at a critical
@@ -92,44 +102,89 @@ const systems = (await fileSystem()) ?? [
   ...COMPOUND_PRESETS.map((p) => ({ id: p.id, params: p.params, window: p.window })),
 ];
 
-const out = systems.map(({ id, params, window }) => {
-  const { events } = scan(params, window);
-  const eventChecks = events.map((e) => {
-    const X = checkX(e);
-    const side = (/** @type {number} */ dT) => ({
-      T: e.T + dT,
-      phases: phasesAt(params, X, e.T + dT),
-    });
-    const dT = e.kind === "critical" ? DT_CRITICAL : DT;
-    // A second pair at twice the distance, which crosscheck.py falls back to (and reports).
-    return {
-      kind: e.kind,
-      T: e.T,
-      X,
-      below: side(-dT),
-      above: side(dT),
-      wider: { below: side(-2 * dT), above: side(2 * dT) },
-    };
+/** The path's X₀ per system, and its points per X₀ for the comparison. */
+const PATH_X0 = [0.25, 0.5, 0.75];
+const PATH_POINTS = 16;
+/**
+ * Points this close to a path event are left out, K: pycalphad's minimiser can miss the stable
+ * phases there, as at the events above; 10 K at a critical point.
+ */
+const PATH_EDGE = 2;
+
+/**
+ * The cooling path's checks of one system: at each X₀, H_lat (kJ/mol) at points of the path
+ * spread over the window, away from its events.
+ * @param {import("../src/physics/gibbs").Params} params
+ * @param {import("../src/physics/plotWindow").PlotWindow} window
+ */
+function pathChecks(params, window) {
+  const scanned = scan(params, window);
+  const diagram = { scan: scanned, boundaries: boundaries(params, window, scanned) };
+  return PATH_X0.map((X0) => {
+    const path = coolingPath(params, diagram, X0);
+    const away = (/** @type {number} */ T) =>
+      path.events.every(
+        (e) => Math.abs(e.T - T) > (e.kind === "critical" ? DT_CRITICAL : PATH_EDGE),
+      );
+    const points = path.legs.flatMap((l) => l.points).filter((p) => away(p.T));
+    const rows = [];
+    for (let k = 0; k < PATH_POINTS; k++) {
+      const p = points[Math.round(((points.length - 1) * k) / (PATH_POINTS - 1))];
+      if (p) rows.push({ T: p.T, Hlat: latentEnthalpy(params, p) });
+    }
+    return { X0, rows };
   });
-  const criticals = [params.alphaL, params.alphaS].filter((a) => a > 0).map(criticalT);
-  const tieChecks = [];
-  for (let k = 0; k < SAMPLES; k++) {
-    const T = window.Tmin + ((window.Tmax - window.Tmin) * (k + 0.5)) / SAMPLES;
-    if (events.some((e) => Math.abs(e.T - T) < 2)) continue;
-    if (criticals.some((Tc) => Math.abs(Tc - T) < 10)) continue;
-    const ties = sliceHull(params, T).ties.map((t) =>
-      t.ends.map((e) => ({ phase: e.phase, X: e.X })),
-    );
-    tieChecks.push({ T, ties });
-  }
-  return {
+}
+
+/** Each preset's (or the system file's) cooling paths, for `--path`. */
+const pathOut = async () =>
+  ((await fileSystem()) ?? PRESETS).map(({ id, params, window }) => ({
     id,
     params,
-    window,
-    events: events.map((e) => ({ kind: e.kind, T: e.T, points: e.points })),
-    eventChecks,
-    tieChecks,
-  };
-});
+    tdb: toTdb({ name: id, components: { A: "A", B: "B" }, params, window, auto: false }, ""),
+    pathChecks: pathChecks(params, window),
+  }));
 
+const diagrams = () =>
+  systems.map(({ id, params, window }) => {
+    const { events } = scan(params, window);
+    const eventChecks = events.map((e) => {
+      const X = checkX(e);
+      const side = (/** @type {number} */ dT) => ({
+        T: e.T + dT,
+        phases: phasesAt(params, X, e.T + dT),
+      });
+      const dT = e.kind === "critical" ? DT_CRITICAL : DT;
+      // A second pair at twice the distance, which crosscheck.py falls back to (and reports).
+      return {
+        kind: e.kind,
+        T: e.T,
+        X,
+        below: side(-dT),
+        above: side(dT),
+        wider: { below: side(-2 * dT), above: side(2 * dT) },
+      };
+    });
+    const criticals = [params.alphaL, params.alphaS].filter((a) => a > 0).map(criticalT);
+    const tieChecks = [];
+    for (let k = 0; k < SAMPLES; k++) {
+      const T = window.Tmin + ((window.Tmax - window.Tmin) * (k + 0.5)) / SAMPLES;
+      if (events.some((e) => Math.abs(e.T - T) < 2)) continue;
+      if (criticals.some((Tc) => Math.abs(Tc - T) < 10)) continue;
+      const ties = sliceHull(params, T).ties.map((t) =>
+        t.ends.map((e) => ({ phase: e.phase, X: e.X })),
+      );
+      tieChecks.push({ T, ties });
+    }
+    return {
+      id,
+      params,
+      window,
+      events: events.map((e) => ({ kind: e.kind, T: e.T, points: e.points })),
+      eventChecks,
+      tieChecks,
+    };
+  });
+
+const out = process.argv.includes("--path") ? await pathOut() : diagrams();
 process.stdout.write(JSON.stringify(out, null, 1));

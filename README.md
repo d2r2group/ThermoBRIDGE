@@ -134,6 +134,7 @@ npm run math          # re-render the Model Details formulas after editing them
 npm run mockup        # re-render assets/mockup.png (build and preview first)
 uvx --with pycalphad python scripts/crosscheck.py   # cross-check against pycalphad
 uvx --with pycalphad python scripts/crosscheck.py --tdb Eutectic.tdb   # check an exported TDB
+uvx --with pycalphad python scripts/crosscheck.py --path   # cooling paths' enthalpies against pycalphad
 ```
 
 The first Playwright run needs `npx playwright install chromium`. The physics

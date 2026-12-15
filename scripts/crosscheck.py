@@ -24,6 +24,14 @@ that file instead, against the app's results for the system file `<name>.json` b
 the export's ZIP holds too. The elements are read from the file's header:
 
     uvx --with pycalphad python scripts/crosscheck.py --tdb Eutectic.tdb
+
+With `--path` it checks instead each preset's cooling path (plan §9 phase 22): the latent part of
+the enthalpy, H_lat(T), at points of the path at three X0, against pycalphad's HM from the
+database the app's TDB export writes for it, to 1e-3 kJ/mol after one constant offset (the
+reference states). HM has no heat-capacity term, as H_lat has none. With `--tdb` as well, it
+checks that file's system:
+
+    uvx --with pycalphad python scripts/crosscheck.py --path
 """
 
 import argparse
@@ -46,6 +54,8 @@ ELEMENTS = {"A": "A", "B": "B"}
 SHORT = {"LIQUID": "L", "SOLID": "S", "GAMMA": "C"}
 # The gas constant, J/(mol K), as in src/physics/gibbs.ts.
 R = 8.314462618
+# The largest difference between H_lat and pycalphad's HM, after one offset, J/mol.
+H_TOL = 1.0
 # Composition sets closer than this are one phase, and phases with less than this amount absent.
 SAME_X = 1e-4
 MIN_NP = 1e-8
@@ -195,10 +205,75 @@ def check(system, text=None):
     return events_ok, 2 * len(system["eventChecks"]), ties, worst, failures, notes
 
 
+def check_path(system, text=None):
+    """H_lat against pycalphad's HM: the points compared, the offset and the worst difference."""
+    text = text if text is not None else system["tdb"]
+    db = Database(text)
+    elements = exported_elements(text)
+    a, b = elements["A"], elements["B"]
+    names = phases(system["params"])
+    failures = []
+    rows = []
+    for check in system["pathChecks"]:
+        Ts = [r["T"] for r in check["rows"]]
+        eq = equilibrium(
+            db, [a, b, "VA"], names, {v.X(b): check["X0"], v.T: Ts, v.P: 101325, v.N: 1},
+            output="HM",
+        )
+        hm = np.asarray(eq.HM.values).reshape(-1)
+        for r, h in zip(check["rows"], hm):
+            rows.append((check["X0"], r["T"], h - 1000 * r["Hlat"]))
+    diffs = np.array([d for _, _, d in rows])
+    finite = diffs[np.isfinite(diffs)]
+    if len(finite) < len(diffs):
+        failures.append(f"pycalphad gave no result at {len(diffs) - len(finite)} points")
+    offset = float(np.median(finite)) if len(finite) else float("nan")
+    worst = 0.0
+    for X0, T, d in rows:
+        dev = abs(d - offset)
+        if not np.isfinite(dev):
+            continue
+        worst = max(worst, dev)
+        if dev > H_TOL:
+            failures.append(f"X0 = {X0}, {T:.2f} K: HM - H_lat off by {dev:.3g} J/mol")
+    return len(finite), offset, worst, failures
+
+
+def main_path(args):
+    extra = ["--system", str(args.tdb.with_suffix(".json").resolve())] if args.tdb else []
+    text = args.tdb.read_text(encoding="utf-8") if args.tdb else None
+    exported = subprocess.run(
+        ["node", str(HERE / "exportSystems.mjs"), "--path", *extra],
+        check=True,
+        capture_output=True,
+        text=True,
+        cwd=HERE.parent,
+    ).stdout
+    systems = json.loads(exported)
+    print(f"pycalphad {pycalphad.__version__}, {datetime.date.today().isoformat()}")
+    print(f"{'system':<8}{'points':>8}{'offset J/mol':>14}{'max |dH| J/mol':>16}")
+    failed = False
+    for system in systems:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            n, offset, worst, failures = check_path(system, text)
+        print(f"{system['id']:<8}{n:>8}{offset:>14.3g}{worst:>16.2e}")
+        for f in failures:
+            print(f"    FAIL {f}")
+        failed = failed or bool(failures)
+    print("all checks pass" if not failed else "some checks FAILED")
+    sys.exit(1 if failed else 0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--tdb", type=pathlib.Path, help="a TDB file exported by the app")
+    parser.add_argument(
+        "--path", action="store_true", help="check the cooling paths' enthalpies instead"
+    )
     args = parser.parse_args()
+    if args.path:
+        main_path(args)
     extra = []
     text = None
     if args.tdb:

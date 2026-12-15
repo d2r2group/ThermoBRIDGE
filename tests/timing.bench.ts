@@ -10,6 +10,9 @@ import type { Params } from "../src/physics/gibbs";
 import { compoundPreset, preset } from "../src/physics/presets";
 import { validate } from "../src/physics/validity";
 import { autoWindow } from "../src/physics/autoWindow";
+import { ledger } from "../src/physics/constituents";
+import { coolingCurve } from "../src/physics/enthalpy";
+import { coolingPath } from "../src/physics/path";
 import { MAX_DPR, rowHulls } from "../src/ui/regions";
 import { computeDiagram } from "../src/ui/state";
 import { prepareSystem } from "../src/ui/systemFields";
@@ -234,6 +237,35 @@ test("row hulls at the export heights' row counts", async ({ bench }) => {
       }),
       bench(`c6, ${height} px at ${MAX_DPR}×: ${height * MAX_DPR} rows`, () => {
         rowHulls(c6.params, c6.window, height * MAX_DPR);
+      }),
+    ]),
+  );
+});
+
+// The cooling mode (plan §9 phase 22): a path for a new X₀ in under 5 ms median, since every move of
+// the X₀ handle recomputes it, and the ledger and cooling curve that the store derives with it.
+test("the cooling path for a new X₀", async ({ bench }) => {
+  const systems = [
+    ["(h)", preset("h")],
+    ["c6", compoundPreset("c6")],
+    ["k", preset("k")],
+  ] as const;
+  const diagrams = systems.map(([name, s]) => {
+    const d = computeDiagram(s.params, s.window);
+    return [name, s.params, d] as const;
+  });
+  // Each run a new X₀, on the X₀ slider's 0.005 steps.
+  let k = 0;
+  const nextX0 = () => (k++ % 201) * 0.005;
+  await bench.compare(
+    ...diagrams.flatMap(([name, params, d]) => [
+      bench(`${name}: path`, () => {
+        coolingPath(params, d, nextX0());
+      }),
+      bench(`${name}: path, ledger and cooling curve`, () => {
+        const path = coolingPath(params, d, nextX0());
+        ledger(path);
+        coolingCurve(params, path);
       }),
     ]),
   );
