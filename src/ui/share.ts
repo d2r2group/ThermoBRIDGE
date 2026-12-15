@@ -23,7 +23,8 @@ export function createShare(bar: HTMLElement, store: Store): void {
   button.className = "share btn";
   setLabel(button, SHARE, "Share");
   button.title =
-    "Share a link to the applied system and this view, or to the α mode at this system";
+    "Share a link to the applied system and this view, or to the α mode at this system, or to " +
+    "the cooling mode at this point";
   // A label that changes is not announced, so a live status says that the link was copied.
   const status = document.createElement("span");
   status.className = "visually-hidden";
@@ -91,7 +92,13 @@ export function createShare(bar: HTMLElement, store: Store): void {
     const system = appliedSystem(store.state);
     const { mode, cut, showLever, X0, alphaLock } = store.state;
     const tail =
-      mode === "alpha" ? { alpha: { locked: alphaLock } } : showLever ? { cut, X0 } : { cut };
+      mode === "alpha"
+        ? { alpha: { locked: alphaLock } }
+        : mode === "cool"
+          ? { cool: { T: cut, X0 } }
+          : showLever
+            ? { cut, X0 }
+            : { cut };
     const url = location.href.replace(/#.*$/, "") + toLink(system, tail);
     const phone = matchMedia("(pointer: coarse)").matches;
     if (phone && typeof navigator.share === "function") {

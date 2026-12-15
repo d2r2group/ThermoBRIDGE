@@ -120,12 +120,12 @@ test("the header compacts, and then moves the main row under the logo, as the sc
   // ΔG^M mark. The widths are the page's, inside its 16 px padding on either side.
   const steps = [
     [1248, false, true, false],
-    [944, false, true, false],
-    [943, false, false, false],
-    [713, false, false, false],
-    [712, true, false, false],
-    [370, true, false, false],
-    [369, true, false, true],
+    [988, false, true, false],
+    [987, false, false, false],
+    [757, false, false, false],
+    [756, true, false, false],
+    [414, true, false, false],
+    [413, true, false, true],
     [343, true, false, true],
   ] as const;
   // A classic scrollbar narrows the page, not the window, and the header follows the page; 15 px

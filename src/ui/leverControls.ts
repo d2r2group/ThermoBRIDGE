@@ -1,16 +1,21 @@
 // The lever rule's controls (plan §4 items 5–7): the Lever toggle in the main row and the readout
 // in the side column with X₀'s slider and number field. The diagram's lever layer
 // (diagram/leverLayer.ts) draws the knob and the tie line, and the slice panel the mixture's point.
+// The cooling mode (§9 phase 23) always draws the tie line, so it greys out the toggle and hides
+// the readout, whose X₀ is in its own slider row (coolingControls.ts).
 
-import { greyInAlpha } from "./buttons";
+import { greyIn, NOT_IN_ALPHA } from "./buttons";
 import { appendHtmlName } from "./compoundText";
 import { BALANCE, icon } from "./icons";
 import { leverOf, leverRows } from "./leverText";
 import type { Store } from "./state";
 
+/** What the Lever toggle's box says in the cooling mode, which greys it out. */
+export const TIE_ALWAYS_SHOWN = "The tie line is always shown here";
+
 /**
  * The Lever toggle button of the main row (plan §4 item 5), with a balance and "Lever", in a box
- * that carries its tooltip while the α mode greys it out (§9 phase 16).
+ * that carries its tooltip while the α or the cooling mode greys it out (§9 phases 16 and 23).
  */
 export function createLeverToggle(container: HTMLElement, store: Store): void {
   const box = document.createElement("div");
@@ -33,7 +38,7 @@ export function createLeverToggle(container: HTMLElement, store: Store): void {
     const { showLever, mode } = store.state;
     button.setAttribute("aria-pressed", String(showLever));
     const title = "Show or hide the lever rule at an overall composition on the cut";
-    greyInAlpha(button, box, title, mode === "alpha");
+    greyIn(button, box, title, { alpha: NOT_IN_ALPHA, cool: TIE_ALWAYS_SHOWN }, mode);
   };
   sync();
   store.subscribe(sync);
@@ -101,8 +106,8 @@ export function createLeverReadout(container: HTMLElement, store: Store): void {
 
   const sync = () => {
     const state = store.state;
-    root.hidden = !state.showLever;
-    if (!state.showLever) return;
+    root.hidden = !state.showLever || state.mode !== "dg";
+    if (root.hidden) return;
     range.value = String(state.X0);
     range.setAttribute("aria-valuetext", state.X0.toFixed(3));
     if (document.activeElement !== number) number.value = state.X0.toFixed(3);
@@ -129,6 +134,7 @@ export function createLeverReadout(container: HTMLElement, store: Store): void {
   store.subscribe((state, prev) => {
     if (
       state.showLever !== prev.showLever ||
+      state.mode !== prev.mode ||
       state.X0 !== prev.X0 ||
       state.atCut !== prev.atCut ||
       state.diagram !== prev.diagram

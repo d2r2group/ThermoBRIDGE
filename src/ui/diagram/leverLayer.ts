@@ -2,11 +2,13 @@
 // with a guide down to the slice panel, dragged along the cut or stepped from the keyboard, in
 // a two-phase field the bold tie line through it with each arm labelled with the share of the
 // phase at its other end, and the phases with their X_B and shares on one line in the top left.
+// The cooling mode (plan §9 phase 23) always draws the tie line, its arms and that line, at the
+// cooling point; its knob and guide are hidden there (styles/layout.css).
 
 import { attachAxisDrag } from "../axisDrag";
 import { appendSvgName, setSvgName } from "../compoundText";
 import { HIT_BAND, LEVER_KNOB_R, MARGIN, measureText, xOf, yOf, type PlotSize } from "../geometry";
-import { leverArms, leverOf, leverRows, type LeverArm } from "../leverText";
+import { leverArms, leverOf, leverRows, leverShown, type LeverArm } from "../leverText";
 import type { Layer } from "../marks";
 import type { State, Store } from "../state";
 import { spreadApart } from "../textLayout";
@@ -147,8 +149,9 @@ export function createLeverLayer(
 
   // The arm labels are pushed apart when they would meet.
   return (state, size) => {
-    for (const g of [group, knobLayer]) g.attr("display", state.showLever ? null : "none");
-    if (!state.showLever) return;
+    const shown = leverShown(state);
+    for (const g of [group, knobLayer]) g.attr("display", shown ? null : "none");
+    if (!shown) return;
     const l = leverOf(state);
     setSummary(summary.node()!, state);
     const y = yOf(state.cut, state.window, size);

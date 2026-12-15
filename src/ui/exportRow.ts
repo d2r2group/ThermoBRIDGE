@@ -1,7 +1,7 @@
 // The export row above the Parameters panel (plan §9 phases 20–21): Export TDB saves the system
 // as a CALPHAD database, Export figure(s) the plots as SVG or PNG images, each as one ZIP with the system's JSON
-// file. Outside the panel's form, so both work with the panel closed and in the α mode, which
-// exports its system as the Δg^M mode would show it (`Store.dgState`). Figure's menu holds the
+// file. Outside the panel's form, so both work with the panel closed and in the α and cooling modes,
+// which export their system as the Δg^M mode would show it (`Store.viewState`). Figure's menu holds the
 // cuts (the current cut, named by its T, or the N unique cuts: each cut of `seriesCuts`, from the
 // top of the window down), the plot size and the PNG's DPI; a DPI too large for the figure is
 // lowered, and a note under Figure says so.
@@ -82,7 +82,7 @@ export async function exportFigure(
 ): Promise<{ dpi: number }> {
   // Text is measured in Lato, not a fallback font, so that the export is the same everywhere.
   await document.fonts?.ready;
-  const dg = store.dgState();
+  const dg = store.viewState("dg");
   const { system, base, json } = exportOf(dg);
   const views = series
     ? seriesCuts(dg.diagram.scan.events, dg.window).map(({ T }) => stateAtCut(dg, T))
@@ -252,7 +252,7 @@ export function createExportRow(
   };
   const open = () => {
     hideNote();
-    const dg = store.dgState();
+    const dg = store.viewState("dg");
     const n = seriesCuts(dg.diagram.scan.events, dg.window).length;
     uniqueCuts!.textContent = `${n} unique ${n === 1 ? "cut" : "cuts"}`;
     // Non-breaking spaces, so that a narrow menu wraps it as "Current cut" over "(1320 K)".
@@ -265,7 +265,7 @@ export function createExportRow(
 
   tdb.addEventListener("click", () => {
     try {
-      exportTdb(store.dgState());
+      exportTdb(store.viewState("dg"));
     } catch (err) {
       report(err);
     }

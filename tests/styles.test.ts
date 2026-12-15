@@ -113,11 +113,11 @@ describe("header and layout breakpoints", () => {
     expect(sheet("header.css")).toMatch(/#app\s*{\s*container:\s*app\s*\/\s*inline-size;/);
     const header = sheet("header.css");
     expect(header).not.toMatch(/@media[^{]*width/);
-    expect(header).toContain("@container app (max-width: 58.95rem)");
-    expect(header).toContain("@container app (max-width: 44.55rem)");
+    expect(header).toContain("@container app (max-width: 61.7rem)");
+    expect(header).toContain("@container app (max-width: 47.3rem)");
     // The footer's tightening stays a media query; the plots' height fit follows the header.
     expect(sheet("layout.css")).toMatch(
-      /@container app \(max-width: 44\.55rem\) {\s*\.layout {\s*--plots-chrome: 234px;/,
+      /@container app \(max-width: 47\.3rem\) {\s*\.layout {\s*--plots-chrome: 234px;/,
     );
   });
 });

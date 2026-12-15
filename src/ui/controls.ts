@@ -11,7 +11,7 @@ import { nameField, type NamedField } from "../physics/fields";
 import { spokenName } from "./compoundText";
 import { formatComposition, formatTemperature } from "./format";
 import { EYE, EYE_OFF, icon } from "./icons";
-import { leverOf, leverSentence } from "./leverText";
+import { leverOf, leverSentence, leverShown } from "./leverText";
 import { invariantText } from "./logo";
 import { labelsWait, type State, type Store } from "./state";
 
@@ -227,8 +227,8 @@ export function createReadout(container: HTMLElement, store: Store): void {
         return item;
       }),
     );
-    leverLine.hidden = !state.showLever;
-    leverLine.textContent = state.showLever
+    leverLine.hidden = !leverShown(state);
+    leverLine.textContent = leverShown(state)
       ? spokenName(leverSentence(leverOf(state)), state.diagram.naming.compound)
       : "";
   };

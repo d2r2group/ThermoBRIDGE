@@ -492,11 +492,12 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
     drawSlice(state);
   };
 
-  // The α mode hides the panel (styles/plots.css) and leaves it undrawn while it moves through the
-  // systems; leaving it changes the system, which draws it again.
+  // The α and cooling modes hide the panel (styles/layout.css) and leave it undrawn while they
+  // move; switching back to the Δg^M mode draws it again.
   store.subscribe((state, prev) => {
-    if (size.width === 0 || state.mode === "alpha") return;
+    if (size.width === 0 || state.mode !== "dg") return;
     if (
+      state.mode !== prev.mode ||
       state.atCut !== prev.atCut ||
       state.metastableAtCut !== prev.metastableAtCut ||
       state.params !== prev.params ||

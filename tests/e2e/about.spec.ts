@@ -126,12 +126,12 @@ test("it shows copies of the mode toggle, the α pad, the lock, the sliders and 
   await openButton(page).click();
   const copy = (sel: string) => dialog(page).locator(`.about-key ${sel}`);
   // The toggle's copy shows the α mode, and leaves the page's toggle as it was.
-  await expect(copy(".mode-toggle input")).toHaveCount(2);
+  await expect(copy(".mode-toggle input")).toHaveCount(3);
   expect(
     await copy(".mode-toggle input").evaluateAll((els) =>
       els.map((el) => (el as HTMLInputElement).checked),
     ),
-  ).toEqual([false, true]);
+  ).toEqual([false, true, false]);
   await expect(page.locator("header .mode-toggle input[value=alpha]")).toBeChecked();
   // The pad's copy is scaled to the key, with the knob and the seven grid presets.
   const pad = copy(".alpha-pad svg");

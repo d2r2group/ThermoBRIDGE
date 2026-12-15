@@ -1,11 +1,15 @@
-// App state (plan §1, §9 phases 3–9 and 16–18): the mode, the system (its name, parameters, window,
-// component names and whether its window was fitted automatically), the cut temperature T*,
-// whether the metastable lines are shown, whether the lever rule is shown with its X₀, and the α
-// mode's *Stay on the axes* box, with the diagram that the physics core computes from the system
-// once per change and the fields and metastable tie lines along the cut. Adapted from pTerrain's ui/state.ts.
+// App state (plan §1, §9 phases 3–9, 16–18 and 23): the mode, the system (its name, parameters,
+// window, component names and whether its window was fitted automatically), the cut temperature T*
+// (the cooling point's T in the cooling mode), whether the metastable lines are shown, whether the
+// lever rule is shown with its X₀ (the cooling point's X₀), and the α mode's *Stay on the axes*
+// box, with the diagram that the physics core computes from the system once per change, the fields
+// and metastable tie lines along the cut, and in the cooling mode the cooling path of X₀ with its
+// ledger and cooling curve. Adapted from pTerrain's ui/state.ts.
 
 import { boundaries, type Boundary } from "../physics/boundaries";
+import { ledger, type Ledger } from "../physics/constituents";
 import { fieldsAt } from "../physics/cut";
+import { coolingCurve, temperatureAt, type CoolingCurve } from "../physics/enthalpy";
 import {
   invariantsOf,
   scan,
@@ -24,6 +28,7 @@ import {
   type MetastableTie,
 } from "../physics/metastable";
 import type { Field } from "../physics/hull";
+import { coolingPath, type CoolingPath } from "../physics/path";
 import { preset, PRESETS, type PresetId, type System } from "../physics/presets";
 import { spinodal, type SpinodalRun } from "../physics/spinodal";
 import { alphaName, alphaPointOf, alphaSystem } from "./alphaPoint";
@@ -50,10 +55,24 @@ export interface Diagram {
 }
 
 /**
- * The page's two modes (plan §9 phase 16): the Δg^M mode moves a cut through one system, the α
- * mode moves through the systems on an α_s–α_l pad.
+ * The page's three modes (plan §9 phases 16 and 23): the Δg^M mode moves a cut through one system,
+ * the α mode moves through the systems on an α_s–α_l pad, and the cooling mode follows one
+ * composition X₀ down in T.
  */
-export type Mode = "dg" | "alpha";
+export type Mode = "dg" | "alpha" | "cool";
+
+/**
+ * The cooling mode's path of X₀ through the diagram (plan §9 phases 22–23), with its ledger of
+ * constituents and its cooling curve, derived once per change of system or X₀.
+ */
+export interface Cooling {
+  /** What it was derived from, so that the store knows when it is stale. */
+  diagram: Diagram;
+  X0: number;
+  path: CoolingPath;
+  ledger: Ledger;
+  curve: CoolingCurve;
+}
 
 export interface State {
   mode: Mode;
@@ -69,7 +88,7 @@ export interface State {
   auto: boolean;
   /** Derived from `params` and `window`. */
   diagram: Diagram;
-  /** The cut temperature T*, K, inside the window. */
+  /** The cut temperature T*, K, inside the window; in the cooling mode the cooling point's T. */
   cut: number;
   /**
    * The fields along the cut, from the hull at T* (`fieldsAt`): what the slice panel, the guide
@@ -86,8 +105,22 @@ export interface State {
   showPointLabels: boolean;
   /** Whether the lever rule is shown (plan §4 item 7), set by the Lever toggle. */
   showLever: boolean;
-  /** The lever rule's overall composition X₀ in [0, 1]; kept when the cut or the system changes. */
+  /**
+   * The lever rule's overall composition X₀ in [0, 1], and the cooling mode's; kept when the cut,
+   * the system or the mode changes.
+   */
   X0: number;
+  /**
+   * In the cooling mode, the path of X₀ (`Cooling`), or null where it could not be computed;
+   * null in the other modes, which do not derive it.
+   */
+  cooling: Cooling | null;
+  /**
+   * The time on the cooling curve while Play has put the cooling point there (plan §9 phase 23),
+   * so that the point moves along an arrest, where T stands still; null otherwise, the point
+   * then at the time the curve reaches `cut` (`timeAt`). Any other move of the cut clears it.
+   */
+  coolTime: number | null;
   /** The α mode's *Stay on the axes* box (plan §9 phase 17), unticked each time the mode opens. */
   alphaLock: boolean;
   /**
@@ -158,6 +191,31 @@ export function defaultCut(window: PlotWindow): number {
   return 0.5 * (window.Tmin + window.Tmax);
 }
 
+/** Where the cooling mode puts the cooling point for a new system (plan §9 phase 23): the top. */
+export const coolingStart = (window: PlotWindow) => window.Tmax;
+
+/**
+ * The cooling path of X₀ in `diagram`, with its ledger and curve, or null where it could not be
+ * computed (a bug in the path, which the page survives: the mode then shows no curve).
+ */
+export function computeCooling(params: Params, diagram: Diagram, X0: number): Cooling | null {
+  try {
+    const path = coolingPath(params, diagram, X0);
+    return { diagram, X0, path, ledger: ledger(path), curve: coolingCurve(params, path) };
+  } catch (err) {
+    console.warn("ThermoBRIDGE: no cooling path", err);
+    return null;
+  }
+}
+
+/**
+ * The path event that the logo moves the cooling point to (plan §9 phase 23): the highest one
+ * below T, the cooling direction; null below the last, where the logo goes back to the top.
+ */
+export function nextPathEvent(cooling: Cooling | null, T: number) {
+  return cooling?.path.events.find((e) => e.T < T - 1e-9) ?? null;
+}
+
 /**
  * The invariant that the logo moves the cut to (plan §4.3): the lowest one above
  * `cut`, or past the highest the lowest of all; null for a system without one.
@@ -206,6 +264,8 @@ export class Store {
       showPointLabels: false,
       showLever: false,
       X0: DEFAULT_X0,
+      cooling: null,
+      coolTime: null,
       alphaLock: false,
       alphaMoving: false,
     };
@@ -221,20 +281,40 @@ export class Store {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Moves the cut to T, clamped into the window; a value that is not a number is ignored. */
+  /**
+   * Moves the cut to T, clamped into the window, and clears `coolTime`; a value that is not a
+   * number is ignored.
+   */
   setCut(T: number): void {
     if (!Number.isFinite(T)) return;
     const next = clampCut(T, this.#state.window);
-    if (next === this.#state.cut) return;
+    if (next === this.#state.cut) {
+      if (this.#state.coolTime !== null) this.#update({ coolTime: null });
+      return;
+    }
     const { params, diagram } = this.#state;
-    this.#update({ cut: next, ...alongCut(params, diagram, next) });
+    this.#update({ cut: next, ...alongCut(params, diagram, next), coolTime: null });
+  }
+
+  /**
+   * Puts the cooling point at time t on the cooling curve (Play, plan §9 phase 23): T from the
+   * curve (`temperatureAt`), held at an arrest's T while it lasts. Only in the cooling mode.
+   */
+  setCoolTime(t: number): void {
+    const { mode, cooling, params, diagram } = this.#state;
+    if (mode !== "cool" || !cooling || !Number.isFinite(t)) return;
+    const time = Math.min(cooling.curve.duration, Math.max(0, t));
+    const cut = clampCut(temperatureAt(cooling.curve, time), this.#state.window);
+    const along = cut === this.#state.cut ? {} : { cut, ...alongCut(params, diagram, cut) };
+    this.#update({ ...along, coolTime: time });
   }
 
   /**
    * Replaces the system, which must pass `validate`, and recomputes its diagram, even when it is
    * the same system, so that listeners can tell an applied system from other changes. With
    * `resetCut` the cut goes to the middle of the new window (a preset); otherwise it keeps its
-   * value, clamped into the window. `scan`, the system's scan from `checkSystem`, saves scanning
+   * value, clamped into the window. In the cooling mode the cut goes to the window's top
+   * (`coolingStart`), where the cooling curve starts, either way. `scan`, the system's scan from `checkSystem`, saves scanning
    * it again; `diagram`, the system's diagram from the α mode's cache, saves computing it. In the
    * α mode the name follows the system's values (`alphaName`) unless one is given; `alphaMoving`
    * sets the flag of that name, which is otherwise kept.
@@ -261,7 +341,12 @@ export class Store {
   ): void {
     const { params, window } = system;
     const diagram = given ?? computeDiagram(params, window, scan, components);
-    const cut = resetCut ? defaultCut(window) : clampCut(this.#state.cut, window);
+    const cut =
+      this.#state.mode === "cool"
+        ? coolingStart(window)
+        : resetCut
+          ? defaultCut(window)
+          : clampCut(this.#state.cut, window);
     this.#update({
       name,
       params,
@@ -271,6 +356,7 @@ export class Store {
       diagram,
       cut,
       ...alongCut(params, diagram, cut),
+      coolTime: null,
       alphaMoving,
     });
   }
@@ -290,11 +376,16 @@ export class Store {
   }
 
   /**
-   * Moves the cut to `nextInvariant`; does nothing in a system without an invariant, or in the α
-   * mode, which has no cut.
+   * The logo's click (plan §4.3): moves the cut to `nextInvariant`, which does nothing in a system
+   * without an invariant; in the cooling mode, the cooling point to `nextPathEvent`, or below the
+   * last one back to the window's top; in the α mode, which has no cut, nothing.
    */
   snapToInvariant(): void {
-    const { diagram, cut, mode } = this.#state;
+    const { diagram, cut, mode, cooling, window } = this.#state;
+    if (mode === "cool") {
+      this.setCut(nextPathEvent(cooling, cut)?.T ?? coolingStart(window));
+      return;
+    }
     const target = nextInvariant(diagram.scan.events, cut);
     if (target && mode === "dg") this.setCut(target.T);
   }
@@ -315,7 +406,10 @@ export class Store {
     else this.#update({ showFieldLabels: true });
   }
 
-  /** Shows or hides the lever rule; the α mode has none. */
+  /**
+   * Shows or hides the lever rule; the α mode has none, and the cooling mode always shows its tie
+   * line, so the toggle waits for the Δg^M mode.
+   */
   setShowLever(show: boolean): void {
     if (show !== this.#state.showLever && this.#state.mode === "dg") {
       this.#update({ showLever: show });
@@ -323,20 +417,19 @@ export class Store {
   }
 
   /**
-   * Switches the mode (plan §9 phases 16 and 19). Entering the α mode keeps the Δg^M mode's state
-   * and starts from its α_s, α_l, T_m,B and line compound (`alphaPointOf`; a compound with a
-   * range is dropped), with the fixed components, the α mode's window, no lever rule and *Stay on
-   * the axes* unticked. Leaving it brings that state
-   * back if the α mode's system is still the one it started at; otherwise the Δg^M mode takes
-   * that system (a preset, with its name and window, where it has a preset's parameters; else
-   * named from its values, in the α mode's window), with *auto* unticked and the cut in the
-   * window's middle, and keeps X₀ and the lever rule. The Metastable toggle and the Labels button
-   * are the same in both modes.
+   * Switches the mode (plan §9 phases 16, 19 and 23). Between the Δg^M and the cooling mode only
+   * the mode changes, so the cut (the cooling point's T) and X₀ are kept. Entering the α mode
+   * keeps the state of the mode it leaves and starts from its α_s, α_l, T_m,B and line compound
+   * (`alphaPointOf`; a compound with a range is dropped), with the fixed components, the α mode's
+   * window, no lever rule and *Stay on the axes* unticked. Leaving it gives `viewState`. The
+   * Metastable toggle and the Labels button are the same in every mode.
    */
   setMode(mode: Mode): void {
-    if (mode === this.#state.mode) return;
+    const from = this.#state.mode;
+    if (mode === from) return;
     if (mode === "alpha") this.#enterAlpha();
-    else this.#leaveAlpha();
+    else if (from === "alpha") this.#leaveAlpha(mode);
+    else this.#update({ mode, coolTime: null });
   }
 
   #enterAlpha(): void {
@@ -355,18 +448,27 @@ export class Store {
       cut,
       ...alongCut(params, diagram, cut),
       showLever: false,
+      coolTime: null,
       alphaLock: false,
       alphaMoving: false,
     });
   }
 
   /**
-   * The state that leaving the α mode would give (`setMode("dg")`), without leaving it; in the
-   * Δg^M mode, the state itself. A TDB or figure export (plan §9 phase 20) writes this.
+   * The state that switching to `mode`, the Δg^M or the cooling mode, would give, without
+   * switching; a TDB or figure export (plan §9 phase 20) writes `viewState("dg")`. From the other
+   * of the two, the state with only its mode changed. From the α mode, the state it was entered
+   * from (`#kept`), in `mode`, if its system is still the one it started at; otherwise that system
+   * (a preset, with its name and window, where it has a preset's parameters; else named from its
+   * values, in the α mode's window), with *auto* unticked and the cut in the window's middle, or
+   * in the cooling mode at its top, keeping X₀ and the lever rule.
    */
-  dgState(): Readonly<State> {
+  viewState(mode: "dg" | "cool"): Readonly<State> {
     const kept = this.#kept;
-    if (this.#state.mode === "dg" || !kept) return this.#state;
+    if (this.#state.mode === mode) return this.#state;
+    if (this.#state.mode !== "alpha" || !kept) {
+      return withCooling({ ...this.#state, mode, coolTime: null });
+    }
     const {
       params,
       window,
@@ -376,17 +478,24 @@ export class Store {
       showPointLabels,
     } = this.#state;
     if (sameParams(params, kept.entry)) {
-      return { ...kept.state, showMetastable, showFieldLabels, showPointLabels };
+      return withCooling({
+        ...kept.state,
+        mode,
+        coolTime: null,
+        showMetastable,
+        showFieldLabels,
+        showPointLabels,
+      });
     }
     // At a preset's parameters the Δg^M mode takes the preset, in its own window.
     const match = PRESETS.find((p) => sameParams(params, p.params));
     const target = match ? match.window : window;
     // A drag can leave a preview on screen; the Δg^M mode draws the full diagram.
     const diagram = match || isPreview(shown) ? computeDiagram(params, target) : shown;
-    const cut = defaultCut(target);
-    return {
+    const cut = mode === "cool" ? coolingStart(target) : defaultCut(target);
+    return withCooling({
       ...this.#state,
-      mode: "dg",
+      mode,
       name: match ? match.label : alphaName(params),
       window: target,
       auto: false,
@@ -395,12 +504,13 @@ export class Store {
       ...alongCut(params, diagram, cut),
       showLever: kept.state.showLever,
       X0: kept.state.X0,
+      coolTime: null,
       alphaMoving: false,
-    };
+    });
   }
 
-  #leaveAlpha(): void {
-    const next = this.dgState();
+  #leaveAlpha(mode: "dg" | "cool"): void {
+    const next = this.viewState(mode);
     this.#kept = null;
     this.#update(next);
   }
@@ -422,9 +532,21 @@ export class Store {
     if (next !== this.#state.X0) this.#update({ X0: next });
   }
 
+  /** Replaces the state with `patch` applied, its cooling path brought up to date (`withCooling`). */
   #update(patch: Partial<State>): void {
     const prev = this.#state;
-    this.#state = { ...prev, ...patch };
+    this.#state = withCooling({ ...prev, ...patch });
     for (const listener of this.#listeners) listener(this.#state, prev);
   }
+}
+
+/**
+ * `state` with its cooling path for its system and X₀ in the cooling mode, computed only when
+ * either has changed, and with none in the other modes.
+ */
+function withCooling(state: State): State {
+  const { mode, cooling, diagram, X0, params } = state;
+  if (mode !== "cool") return cooling === null ? state : { ...state, cooling: null };
+  if (cooling && cooling.diagram === diagram && cooling.X0 === X0) return state;
+  return { ...state, cooling: computeCooling(params, diagram, X0) };
 }

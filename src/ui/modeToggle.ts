@@ -1,12 +1,12 @@
-// The mode toggle right of the info button (plan §9 phase 16): "Δg^M | α", two radio buttons drawn
-// as one segmented control, as the Parameters panel's Width control is, the selected half filled
-// with --selected. It also marks the page with the mode (`#app[data-mode]`), which the styles use
-// to hide what the α mode does not use.
+// The mode toggle right of the info button (plan §9 phases 16 and 23): "Δg^M | α | T(t)", three
+// radio buttons drawn as one segmented control, as the Parameters panel's Width control is, the
+// selected segment filled with --selected. It also marks the page with the mode
+// (`#app[data-mode]`), which the styles use to hide what a mode does not use.
 
 import type { Mode, Store } from "./state";
 
-/** The two halves, in order: the visible label (HTML), the spoken name and the tooltip. */
-const MODES: readonly { mode: Mode; html: string; name: string; title: string }[] = [
+/** The segments, in order: the visible label (HTML), the spoken name and the tooltip. */
+export const MODES: readonly { mode: Mode; html: string; name: string; title: string }[] = [
   {
     mode: "dg",
     html: "Δ<i>g</i><sup><i>M</i></sup>",
@@ -18,6 +18,12 @@ const MODES: readonly { mode: Mode; html: string; name: string; title: string }[
     html: "<i>α</i>",
     name: "Alpha",
     title: "Move through the systems by their interaction parameters α",
+  },
+  {
+    mode: "cool",
+    html: "<i>T</i>(<i>t</i>)",
+    name: "Cooling",
+    title: "Follow one composition as it cools, with its cooling curve and microstructure",
   },
 ];
 

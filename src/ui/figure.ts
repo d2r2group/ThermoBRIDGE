@@ -1,7 +1,7 @@
 // The figure export (plan §9 phases 20–21): the two plots as SVG or PNG images in the light
 // theme, built from the page's own SVGs. Three images: both plots together, and each plot on its
 // own, redrawn to stand alone; for a series, three at each of its cuts. The plots are first drawn
-// as the export shows them, at the plot size chosen in the menu (`Store.dgState`, `stateAtCut`),
+// as the export shows them, at the plot size chosen in the menu (`Store.viewState`, `stateAtCut`),
 // and drawn back afterwards. The diagram's fields are vector paths (fieldPaths.ts), not the
 // screen's raster. Everything that touches the page runs in one synchronous task, so no frame
 // shows the light theme, the other mode, another cut or the export's size.
@@ -31,7 +31,7 @@ export const PLOT_SIZES: readonly PlotSize[] = [
 ];
 export const DEFAULT_PLOT_SIZE = PLOT_SIZES[2]!;
 
-/** The plots and the page element whose `data-mode` the α mode sets (modeToggle.ts). */
+/** The plots and the page element whose `data-mode` the mode toggle sets (modeToggle.ts). */
 export interface FigurePlots {
   app: HTMLElement;
   diagram: PlotHandle;
@@ -382,11 +382,12 @@ export function buildFigures(
   const { app, diagram, slice } = plots;
   const html = document.documentElement;
   const theme = html.getAttribute("data-theme");
-  const alpha = current.mode === "alpha";
+  // The α and cooling modes hide the slice panel (styles/layout.css), which the export shows.
+  const other = current.mode !== "dg";
   const sliceWas = slice.drawn();
   const pieces: SVGSVGElement[] = [];
   try {
-    if (alpha) app.dataset.mode = "dg";
+    if (other) app.dataset.mode = "dg";
     html.removeAttribute("data-theme");
     // The two plots are stacked with no gap (main.ts), so the slice panel starts under the
     // diagram's SVG, computed rather than read from the page.
@@ -403,11 +404,12 @@ export function buildFigures(
     for (const p of pieces) if (p.isConnected) p.remove();
     if (theme === null) html.removeAttribute("data-theme");
     else html.setAttribute("data-theme", theme);
-    if (alpha) app.dataset.mode = current.mode;
+    if (other) app.dataset.mode = current.mode;
     // After the theme is back, so that the bitmap is painted in the page's colours.
-    // The α mode leaves its hidden slice panel as it last drew it; the Δg^M mode shows `current`.
+    // The α and cooling modes leave their hidden slice panel as it last drew it; the Δg^M mode
+    // shows `current`.
     diagram.draw(current);
-    slice.draw(alpha ? sliceWas : current);
+    slice.draw(other ? sliceWas : current);
   }
 }
 

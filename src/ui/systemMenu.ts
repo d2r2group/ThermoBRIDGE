@@ -6,7 +6,7 @@
 
 import { compoundName } from "../physics/fields";
 import { PANELS, PRESETS, type Preset, type PresetId } from "../physics/presets";
-import { greyInAlpha } from "./buttons";
+import { greyIn, NOT_IN_ALPHA } from "./buttons";
 import { signed } from "./format";
 import type { Store } from "./state";
 import { matchPreset } from "./systemFields";
@@ -80,7 +80,7 @@ export function createSystemMenu(container: HTMLElement, store: Store, onCustom:
     customOption.text = id || mode === "alpha" ? CUSTOM_NAME : name;
     select.value = id ?? CUSTOM;
     showLabel();
-    greyInAlpha(select, root, "Choose a preset system", mode === "alpha");
+    greyIn(select, root, "Choose a preset system", { alpha: NOT_IN_ALPHA }, mode);
   };
   sync();
 

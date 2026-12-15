@@ -8,7 +8,7 @@
    their height from the plots' width. Of the window, 72 px goes above the plots (the page's
    padding, the 44 px header and its margin), 94 px to the two plots' top and bottom margins and
    16 px below them, which leaves P = 100svh − 182 px for the two plot areas, each P wide and
-   P / 2 high; the plots are P plus 63 px of side margins wide. Below 44.55rem of page width the
+   P / 2 high; the plots are P plus 63 px of side margins wide. Below 47.3rem of page width the
    header takes two rows, 52 px more, so P = 100svh − 234 px. Narrowing stops at 160 px high plot
    areas, their least height, and widening at 55.5rem. The small viewport (svh) keeps the slice in
    view while the browser's toolbars show.
@@ -42,7 +42,7 @@
 }
 
 /* On the page's width, as the header's switch (header.css). */
-@container app (max-width: 44.55rem) {
+@container app (max-width: 47.3rem) {
   .layout {
     --plots-chrome: 234px;
   }
@@ -179,6 +179,77 @@
 /* What only the α mode uses (§9 phase 17): the pad and slider, and their values. */
 #app:not([data-mode="alpha"]) :is(.alpha-box, .alpha-inputs) {
   display: none;
+}
+
+/* What the cooling mode (plan §9 phase 23) does not use: the cut with its handle, guide lines,
+   markers and bold values, the lever's knob and guide (its tie line stays, at the cooling point),
+   the lever readout, the cut's slider and number field, and the slice panel, whose box holds the
+   cooling curve. */
+#app[data-mode="cool"] .phase-diagram :is(.cut, .cut-handle-layer, .guides, .markers),
+#app[data-mode="cool"] .phase-diagram :is(.bold-values, .lever-knob-layer, .guide.lever),
+#app[data-mode="cool"] :is(.cut-input, .lever-readout) {
+  display: none;
+}
+
+#app[data-mode="cool"] .slice-panel svg {
+  visibility: hidden;
+}
+
+/* What only the cooling mode uses: the curve over the slice panel's box, and the slider row. */
+#app:not([data-mode="cool"]) :is(.cooling-box, .cooling-row) {
+  display: none;
+}
+
+/* The cooling mode's slider row, directly under the plots (§10.4 item 9): X₀'s name, slider and
+   number field, then Play/Pause and Restart; on a narrow phone the buttons wrap under the slider.
+   Its left edge is the plot area's, so the slider lines up with the X axis. */
+.cooling-row {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1fr) 6rem auto auto;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin: 8px 0 0;
+  padding-left: 50px;
+}
+
+.cooling-row label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.cooling-row input[type="range"] {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--fg);
+}
+
+.cooling-row .btn {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  font-size: inherit;
+}
+
+.cooling-row .btn .icon {
+  flex: none;
+}
+
+@container app (max-width: 33.5rem) {
+  .cooling-row {
+    grid-template-columns: auto minmax(0, 1fr) 5rem;
+    padding-left: 0;
+  }
+
+  .cooling-row .btn {
+    grid-row: 2;
+  }
+
+  .cooling-play {
+    grid-column: 1 / 3;
+  }
 }
 
 /* The α mode's values, where the cut's slider and field were: a name and a number field each. */

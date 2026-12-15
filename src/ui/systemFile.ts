@@ -49,11 +49,22 @@ export interface AlphaTail {
   alpha: { locked: boolean };
 }
 
-/** What a link carries after its system: the Δg^M mode's view, or the α mode in place of one. */
-export type LinkTail = View | AlphaTail;
+/** A link that opens in the cooling mode (plan §9 phase 23), at the cooling point's T and X₀. */
+export interface CoolTail {
+  cool: { T: number; X0: number };
+}
+
+/**
+ * What a link carries after its system: the Δg^M mode's view, or the α or the cooling mode in
+ * place of one.
+ */
+export type LinkTail = View | AlphaTail | CoolTail;
 
 /** Whether `tail` opens the α mode. */
 export const isAlphaTail = (tail: LinkTail): tail is AlphaTail => "alpha" in tail;
+
+/** Whether `tail` opens the cooling mode. */
+export const isCoolTail = (tail: LinkTail): tail is CoolTail => "cool" in tail;
 
 /** What a parser returns: the value, or the first problem, for a one-line warning. */
 export type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string };
@@ -262,7 +273,8 @@ function presetOf(system: SystemSpec, alpha = false): PresetId | null {
  * and name are the preset's, otherwise `1,<name>,<A>,<B>,<6 parameters>[,<Tmin>,<Tmax>]`, the
  * window left out when it is automatic, and with a compound `;C,<X_c>,<Δh_f>,<Δs_f>,<α_γ or l>`
  * (`l` for a line); then `;T,<T*>` and, while the lever rule is on, `;X,<X₀>` for the view, or
- * `;A` for the α mode, `;A,l` with *Stay on the axes* ticked. A link to the α mode gives a
+ * `;A` for the α mode, `;A,l` with *Stay on the axes* ticked, or `;P,<T>,<X₀>` for the cooling
+ * mode at that cooling point (not `;C`, which marks a compound). A link to the α mode gives a
  * preset's id whatever the name and window, since that mode names its systems from their values
  * and sets its own window.
  */
@@ -287,7 +299,9 @@ export function toLink(system: SystemSpec, tail?: LinkTail): string {
     }
   }
   if (alpha) text += alpha.locked ? ";A,l" : ";A";
-  else if (tail && !isAlphaTail(tail)) {
+  else if (tail && isCoolTail(tail)) {
+    text += `;P,${linkView(tail.cool.T)},${linkView(tail.cool.X0)}`;
+  } else if (tail && !isAlphaTail(tail)) {
     text += `;T,${linkView(tail.cut)}`;
     if (tail.X0 !== undefined) text += `;X,${linkView(tail.X0)}`;
   }
@@ -309,11 +323,38 @@ function parseAlpha(part: string): Parsed<AlphaTail> {
   return { ok: false, problem: "its α mode is not A or A,l" };
 }
 
-/** What follows a link's system: `A` or `A,l`, or the view, `T,<T*>` then optionally `X,<X₀>`. */
+/** X₀ in a link, between 0 and 1. */
+function linkX0(text: string): Parsed<number> {
+  const X0 = linkValue(text, "X₀");
+  if (!X0.ok) return X0;
+  if (X0.value < 0 || X0.value > 1) return { ok: false, problem: "X₀ is not between 0 and 1" };
+  return X0;
+}
+
+/** The cooling mode's part of a link: `P,<T>,<X₀>`. */
+function parseCool(part: string): Parsed<CoolTail> {
+  const items = part.split(",");
+  if (items.length !== 3) return { ok: false, problem: "its cooling mode is not P,<T>,<X₀>" };
+  const T = linkValue(items[1]!, "the cooling point's T");
+  if (!T.ok) return T;
+  const X0 = linkX0(items[2]!);
+  if (!X0.ok) return X0;
+  return { ok: true, value: { cool: { T: T.value, X0: X0.value } } };
+}
+
+/**
+ * What follows a link's system: `A` or `A,l`, `P,<T>,<X₀>`, or the view, `T,<T*>` then optionally
+ * `X,<X₀>`.
+ */
 function parseTail(parts: readonly string[]): Parsed<LinkTail | undefined> {
   if (parts.length === 0) return { ok: true, value: undefined };
-  const alphaAt = parts.findIndex((part) => part.split(",")[0] === "A");
-  if (alphaAt >= 0) {
+  const has = (letter: string) => parts.some((part) => part.split(",")[0] === letter);
+  if (has("P")) {
+    if (has("A")) return { ok: false, problem: "it has both the α mode and the cooling mode" };
+    if (parts.length > 1) return { ok: false, problem: "it has both a view and the cooling mode" };
+    return parseCool(parts[0]!);
+  }
+  if (has("A")) {
     if (parts.length > 1) return { ok: false, problem: "it has both a view and the α mode" };
     return parseAlpha(parts[0]!);
   }
@@ -329,9 +370,8 @@ function parseTail(parts: readonly string[]): Parsed<LinkTail | undefined> {
   if (leverItems.length !== 2 || leverItems[0] !== "X") {
     return { ok: false, problem: "its lever rule is not X,<X₀>" };
   }
-  const X0 = linkValue(leverItems[1] as string, "X₀");
+  const X0 = linkX0(leverItems[1] as string);
   if (!X0.ok) return X0;
-  if (X0.value < 0 || X0.value > 1) return { ok: false, problem: "X₀ is not between 0 and 1" };
   return { ok: true, value: { cut: cut.value, X0: X0.value } };
 }
 
@@ -358,12 +398,15 @@ function parseLinkCompound(part: string): Parsed<Compound> {
 }
 
 /**
- * The system in a link's fragment (with or without its `#`) and its view, or `alpha` for a link
- * that opens the α mode; or the first problem.
+ * The system in a link's fragment (with or without its `#`) and its view, or `alpha` or `cool` for
+ * a link that opens the α or the cooling mode; or the first problem.
  */
-export function parseLink(
-  fragment: string,
-): Parsed<{ system: SystemSpec; view?: View; alpha?: AlphaTail["alpha"] }> {
+export function parseLink(fragment: string): Parsed<{
+  system: SystemSpec;
+  view?: View;
+  alpha?: AlphaTail["alpha"];
+  cool?: CoolTail["cool"];
+}> {
   const text = fragment.replace(/^#/, "");
   if (text === "") return { ok: false, problem: "it is empty" };
   const [head, ...parts] = text.split(";") as [string, ...string[]];
@@ -377,7 +420,8 @@ export function parseLink(
   const parsedTail = parseTail(tail);
   if (!parsedTail.ok) return parsedTail;
   const tailValue = parsedTail.value;
-  const after = !tailValue ? {} : isAlphaTail(tailValue) ? tailValue : { view: tailValue };
+  const after =
+    !tailValue || isAlphaTail(tailValue) || isCoolTail(tailValue) ? tailValue : { view: tailValue };
   let compound: Compound | null = null;
   if (compoundPart !== null) {
     const c = parseLinkCompound(compoundPart);

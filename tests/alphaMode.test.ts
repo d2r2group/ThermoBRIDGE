@@ -321,7 +321,7 @@ describe("Store.setMode", () => {
     expect(matchPreset(s.params, s.window, s.components)).toBeNull();
   });
 
-  it("gives with dgState what leaving would give, without leaving (plan §9 phase 20)", () => {
+  it('gives with viewState("dg") what leaving would give, without leaving (plan §9 phase 20)', () => {
     const cases: [string, (store: Store) => void][] = [
       ["nothing moved", () => {}],
       [
@@ -339,13 +339,13 @@ describe("Store.setMode", () => {
       const store = new Store(preset("c"));
       store.setShowLever(true);
       store.setX0(0.3);
-      expect(store.dgState()).toBe(store.state);
+      expect(store.viewState("dg")).toBe(store.state);
       store.setMode("alpha");
       move(store);
       const before = store.state;
       const seen: unknown[] = [];
       store.subscribe((state) => seen.push(state));
-      const view = store.dgState();
+      const view = store.viewState("dg");
       expect(store.state).toBe(before);
       expect(seen).toEqual([]);
       store.setMode("dg");

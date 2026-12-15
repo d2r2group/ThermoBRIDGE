@@ -49,7 +49,11 @@ Details has the key.
   compound or one with a range) and the window (fitted automatically while
   **auto** is ticked). Edits take effect on **Apply**, and only if they pass
   the validity checks.
-- **$\Delta g^M$ | α**, right of ⓘ, switches to the **α mode**, which drops the cut and the slice
+- **$\Delta g^M$ | α | $T(t)$**, right of ⓘ, switches modes. **$T(t)$**, the **cooling
+  mode**, follows one composition $X_0$ down in T: drag the vertical line or its knob to move T,
+  the triangle under the X axis or the slider under the plots to move $X_0$, with **Play** and
+  **Restart**; its cooling curve sits below the diagram, with a flat arrest at each invariant.
+  **α** switches to the **α mode**, which drops the cut and the slice
   for a pad of $\alpha_\mathrm{s}$ (across) and $\alpha_\mathrm{l}$ (up) and
   a $T_\mathrm{m,B}$ slider: dragging the knob moves through the systems and
   redraws the diagram as it goes, anywhere on the pad or, with **Stay on the
@@ -68,7 +72,8 @@ Details has the key.
   of the slider.
 - **Export** / **Import** save and load a system as JSON; **Share** makes a
   link that opens the same system, cut and lever (e.g. `#h;T,700;X,.3`), or,
-  in the α mode, the same system in the α mode (`#h;A`).
+  in the α mode, the same system in the α mode (`#h;A`), or in the cooling mode the same
+  cooling point (`#h;P,700,.3`).
 - **Export TDB** and **Export figure(s)**, above the Parameters panel, save a ZIP with the
   system's JSON file and the system as a CALPHAD database (checked with
   pycalphad), or the plots as SVG or PNG images: both together and each on its

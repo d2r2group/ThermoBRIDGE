@@ -5,6 +5,13 @@ import { lever, type Lever } from "../physics/lever";
 import { formatComposition, pct } from "./format";
 import type { State } from "./state";
 
+/**
+ * Whether the lever rule is drawn: while the Lever toggle is on in the Δg^M mode, and always in the
+ * cooling mode (plan §9 phase 23), never in the α mode.
+ */
+export const leverShown = (state: Readonly<State>) =>
+  state.mode === "cool" || (state.mode === "dg" && state.showLever);
+
 /** The lever rule at the cut for this state. */
 export function leverOf(state: Readonly<State>): Lever {
   return lever(state.X0, state.atCut, state.diagram.naming);

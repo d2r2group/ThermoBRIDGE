@@ -1,7 +1,9 @@
 // The labelled icon buttons of the Parameters panel, the export row and the main row (Import,
-// Export, Export TDB, Export figure(s), Share), and the greying out of a control that the α mode does not use.
+// Export, Export TDB, Export figure(s), Share), and the greying out of a control that a mode does
+// not use.
 
 import { icon } from "./icons";
+import type { Mode } from "./state";
 
 /** Gives `button` an icon and a text label; the label alone names it, the icon is hidden. */
 export function setLabel(button: HTMLButtonElement, body: string, text: string): void {
@@ -22,14 +24,19 @@ export function report(err: unknown): void {
  */
 export const NOT_IN_ALPHA = "Not used in the α mode";
 
-/** Greys out `control` in the α mode, with NOT_IN_ALPHA on `wrapper` and `title` otherwise. */
-export function greyInAlpha(
+/**
+ * Greys out `control` in each mode that `greyed` holds, with that mode's tooltip on `wrapper`, and
+ * gives it `title` in the others (plan §9 phases 16 and 23).
+ */
+export function greyIn(
   control: HTMLButtonElement | HTMLSelectElement,
   wrapper: HTMLElement,
   title: string,
-  alpha: boolean,
+  greyed: Partial<Record<Mode, string>>,
+  mode: Mode,
 ): void {
-  control.disabled = alpha;
-  control.title = alpha ? "" : title;
-  wrapper.title = alpha ? NOT_IN_ALPHA : "";
+  const why = greyed[mode];
+  control.disabled = why !== undefined;
+  control.title = why === undefined ? title : "";
+  wrapper.title = why ?? "";
 }
