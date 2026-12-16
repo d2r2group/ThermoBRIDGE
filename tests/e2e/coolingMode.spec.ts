@@ -60,6 +60,7 @@ test("the toggle's third segment opens the mode, and switching back keeps T and 
   await expect(page.locator(".lever-knob")).toBeHidden();
   await expect(page.locator(".slice-panel svg")).toBeHidden();
   await expect(page.locator(".cooling-box svg")).toBeVisible();
+  await expect(page.locator(".microstructure")).toBeVisible();
   await expect(page.locator(".cooling-row")).toBeVisible();
   await expect(diagram(page).locator("svg")).toHaveAttribute(
     "aria-label",
@@ -69,6 +70,7 @@ test("the toggle's third segment opens the mode, and switching back keeps T and 
   expect(await cutValue(page)).toBe(700);
   await expect(page.locator(".lever-knob")).toHaveAttribute("aria-valuenow", "0.3");
   await expect(page.locator(".cooling-row")).toBeHidden();
+  await expect(page.locator(".microstructure")).toBeHidden();
   await expect(page.locator(".slice-panel svg")).toBeVisible();
 });
 
@@ -78,7 +80,8 @@ test("the slider row sits right under the plots, at a wide and a narrow width", 
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await openCooling(page);
-    const plots = (await page.locator(".slice-panel").boundingBox())!;
+    // The curve and the microstructure, in the slice panel's place at these sizes (phase 24).
+    const plots = (await page.locator(".cooling-panels").boundingBox())!;
     const row = (await page.locator(".cooling-row").boundingBox())!;
     expect(row.y, `${width}`).toBeGreaterThanOrEqual(plots.y + plots.height);
     expect(row.y, `${width}`).toBeLessThan(plots.y + plots.height + 20);

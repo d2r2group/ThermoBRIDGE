@@ -64,3 +64,15 @@ export function seriesCuts(events: readonly DiagramEvent[], window: PlotWindow):
 export function seriesName(index: number, T: number): string {
   return `${String(index + 1).padStart(2, "0")}-${Math.round(T)}K`;
 }
+
+/** How far below each path event a cooling series cuts, K, so that its products show. */
+export const BELOW_EVENT = 1;
+
+/**
+ * The cooling mode's series (plan §9 phase 24), T decreasing: 1 K below each path event at `Ts`
+ * (so that a eutectic's lamellae show), and the window's bottom, each once and inside the window.
+ */
+export function coolingCuts(Ts: readonly number[], window: PlotWindow): number[] {
+  const cuts = [...Ts.map((T) => Math.max(window.Tmin, T - BELOW_EVENT)), window.Tmin];
+  return [...new Set(cuts)].sort((a, b) => b - a);
+}

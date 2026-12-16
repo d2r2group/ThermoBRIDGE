@@ -15,7 +15,7 @@ import {
   createReadout,
 } from "./ui/controls";
 import { createCoolingControls } from "./ui/coolingControls";
-import { createCoolingCurve } from "./ui/coolingCurve";
+import { createCoolingPanels } from "./ui/coolingLayout";
 import { createExportRow } from "./ui/exportRow";
 import type { FigurePlots } from "./ui/figure";
 import { createLeverReadout, createLeverToggle } from "./ui/leverControls";
@@ -50,7 +50,8 @@ probe.remove();
 // button, the mode toggle (§9 phase 16) and the main row (the System menu, Lever, Metastable,
 // Labels and Share; under the logo on a narrow phone), with the theme button at the far right; then
 // the plots, fitted to the window's height, with the α mode's pad over the lower one's box (phase
-// 17), or the cooling mode's curve there and its slider row under the plots (phase 23), and a
+// 17), or in the cooling mode the cooling curve and the microstructure in the lower one's place or
+// beside the diagram, and the slider row under them (phases 23–24, coolingLayout.ts), and a
 // column beside them where it has 19rem, or below them otherwise: the cut input (in the
 // α mode, the α values in its place), the lever readout (while the lever rule is on), the readout
 // (for screen readers only), the export row (Export TDB and Export figure(s), §9 phase 20) and
@@ -96,16 +97,18 @@ createLeverToggle(mainRow, store);
 createMetastableToggle(mainRow, store);
 createLabelsToggle(mainRow, store);
 createShare(mainRow, store);
-figurePlots = {
-  app,
-  diagram: createPhaseDiagram(diagram, store),
-  slice: createSlicePanel(slice, store),
-};
+const diagramPlot = createPhaseDiagram(diagram, store);
+const slicePlot = createSlicePanel(slice, store);
 // The α mode's pad and slider over the slice panel's box, and its values after the cut input.
 const timing = new URLSearchParams(location.search).has("timing");
 const alphaCache = new AlphaCache();
 createAlphaPad(plots, controls, store, { cache: alphaCache });
-createCoolingCurve(plots, store);
+figurePlots = {
+  app,
+  diagram: diagramPlot,
+  slice: slicePlot,
+  cooling: createCoolingPanels(plots, layout, store),
+};
 createCoolingControls(plots, store).stopOn(diagram);
 createFooter(document.body);
 

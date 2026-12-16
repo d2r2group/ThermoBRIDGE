@@ -32,7 +32,8 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
         text:
           "Snaps the cut to the next stable invariant above it (a eutectic, peritectic, " +
           "monotectic or syntectic, and with a compound a eutectoid, peritectoid, monotectoid " +
-          "or metatectic), wrapping round to the lowest.",
+          "or metatectic), wrapping round to the lowest. In the cooling mode, moves the " +
+          "cooling point down to the next event on its path, wrapping round to the top.",
       },
       {
         selector: "header .mode-toggle",
@@ -40,9 +41,13 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
         name: "Mode",
         text:
           "Switches between the Δ<i>g</i><sup><i>M</i></sup> mode, a cut through one system " +
-          "with its Gibbs energy curves below, and the <i>α</i> mode, which moves through the " +
-          "systems by their interaction parameters on a pad below the diagram. The System menu, " +
-          "Lever and the Parameters panel's fields are greyed out in the <i>α</i> mode.",
+          "with its Gibbs energy curves below; the <i>α</i> mode, which moves through the " +
+          "systems by their interaction parameters on a pad below the diagram; and the " +
+          "cooling mode, <i>T</i>(<i>t</i>), which follows one composition <i>X</i>₀ down " +
+          "in <i>T</i>, with its cooling curve and a sketch of its microstructure, beside " +
+          "the diagram or below it. The System menu, Lever and the Parameters panel's fields " +
+          "are greyed out in the <i>α</i> mode, and Lever in the cooling mode, which always " +
+          "shows the tie line.",
       },
       {
         selector: ".main-row .system-menu",
@@ -85,7 +90,8 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
         text:
           "Copies a link (on a phone, opens the share menu) that restores the system, the cut " +
           "and, with the lever rule on, <i>X</i>₀; in the <i>α</i> mode, the system and " +
-          "<i>Stay on the axes</i>, opening in the <i>α</i> mode.",
+          "<i>Stay on the axes</i>, opening in the <i>α</i> mode; in the cooling mode, the " +
+          "system and the cooling point, opening in the cooling mode.",
       },
       {
         selector: "header .theme-toggle",
@@ -158,6 +164,37 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
     ],
   },
   {
+    heading: "Under the plots, in the cooling mode",
+    keys: [
+      {
+        selector: ".cooling-row input[type=range]",
+        context: "",
+        name: "X₀ slider",
+        text:
+          "Sets the composition <i>X</i>₀ that cools, as does dragging the triangle under the " +
+          "diagram's <i>X</i> axis; dragging the vertical line at <i>X</i>₀, or its knob, moves " +
+          "the cooling point in <i>T</i> only. The cooling curve shows <i>T</i> against time " +
+          "down to that point, flat at each arrest, and the square beside it sketches the " +
+          "microstructure there: grains, lamellae, shells, precipitates and droplets, by area " +
+          "as their mole fractions, each named with its share below.",
+      },
+      {
+        selector: ".cooling-play",
+        context: "",
+        name: "Play",
+        text:
+          "Cools from the cooling point to the bottom of the window in about 10 s, pausing at " +
+          "each arrest as long as it lasts; Pause, a drag or a key stops it.",
+      },
+      {
+        selector: ".cooling-restart",
+        context: "",
+        name: "Restart",
+        text: "Puts the cooling point back at the top of the window.",
+      },
+    ],
+  },
+  {
     heading: "Beside the plots, or below them on a phone",
     keys: [
       {
@@ -172,7 +209,10 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
           "the Δ<i>g</i><sup>M</sup> mode would show it. With <i>N unique cuts</i> chosen in " +
           "that menu, in place of the current cut, the images are saved at each distinct cut, from high to low " +
           "<i>T</i>: one in each band of the same phases, at its middle, and one at each invariant " +
-          "and congruent point, other than a pure component's melting point.",
+          "and congruent point, other than a pure component's melting point. In the cooling " +
+          "mode the figure is the diagram, the cooling curve and the microstructure side by " +
+          "side, and each on its own; its unique cuts lie 1 K below each event on the cooling " +
+          "path, and at the bottom of the window.",
       },
       {
         selector: ".parameters summary",
@@ -256,6 +296,8 @@ the compositions of its two phases.</p>
     and see Model Details for the key.</li>
   <li>Switch to the <i>α</i> mode to move through the systems on a pad of
     <i>α</i><sub>s</sub> and <i>α</i><sub>l</sub>.</li>
+  <li>Switch to the cooling mode, <i>T</i>(<i>t</i>), to cool one composition with its
+    cooling curve and microstructure.</li>
   <li>Save a system as a file, or share a link to it.</li>
 </ul>
 ${sections}`;

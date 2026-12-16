@@ -26,6 +26,15 @@
   --curve-liquid: #369f94;
   --curve-compound: #ca7c59;
   --region-opacity: 0.3;
+  /* The microstructure's phases (plan §9 phase 24, §10.4 item 12), at full strength: α the
+     solid's periwinkle and β a darker shade of it, L₁ the liquid's teal and L₂ a darker one, the
+     compound its apricot; the solid pieces are outlined in --micro-edge. */
+  --micro-alpha: #7c9be0;
+  --micro-beta: #3f5cb3;
+  --micro-l1: #5fc4b8;
+  --micro-l2: #2a8579;
+  --micro-compound: #f2a07b;
+  --micro-edge: rgb(0 0 0 / 0.45);
 
   /* The one corner radius, for every button, field, menu, box and overlay, as in pTerrain. */
   --radius: 4px;
@@ -77,6 +86,7 @@
   --curve-liquid: #5fc4b8;
   --curve-compound: #f2a07b;
   --region-opacity: 0.4;
+  --micro-edge: rgb(0 0 0 / 0.6);
 
   /* pTerrain's neutral near-black and near-white: pure black and white glare and smear on OLED.
      --muted is 6.6 : 1 here. */

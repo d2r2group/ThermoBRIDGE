@@ -180,6 +180,19 @@ function tieNames(rules: NameRules, [p, q]: [TieEnd, TieEnd]): [string, string] 
   return [phaseName(rules, p.phase, p.X), phaseName(rules, q.phase, q.X)];
 }
 
+/**
+ * The names of a mixture's phases, in their order: two of one phase as the ends of their tie line
+ * (L₁ and L₂, α and β), any other by its own name. For the microstructure's key (plan §9 phase 24).
+ */
+export function mixtureNames(rules: NameRules, phases: readonly TieEnd[]): string[] {
+  return phases.map((p, k) => {
+    const twin = phases.find((q, j) => j !== k && q.phase === p.phase);
+    if (!twin) return phaseName(rules, p.phase, p.X);
+    const left = p.X < twin.X || (p.X === twin.X && phases.indexOf(twin) > k);
+    return tieNames(rules, left ? [p, twin] : [twin, p])[left ? 0 : 1];
+  });
+}
+
 /** A tie line's field name: the liquid first, otherwise left to right ("L + α", "α + β"). */
 function tieFieldName([a, b]: [string, string], [p, q]: [TieEnd, TieEnd]): string {
   return q.phase === LIQUID && p.phase !== LIQUID ? `${b} + ${a}` : `${a} + ${b}`;

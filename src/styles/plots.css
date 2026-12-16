@@ -1321,12 +1321,7 @@
   cursor: grabbing;
 }
 
-/* The cooling curve (§9 phase 23), over the left half of the slice panel's box. */
-.plots .cooling-box {
-  position: absolute;
-  left: 0;
-}
-
+/* The cooling curve (§9 phases 23–24), where coolingLayout.ts puts it. */
 .cooling-box svg {
   display: block;
   overflow: visible;
@@ -1390,4 +1385,45 @@
 .cooling-box .cooling-empty {
   text-anchor: middle;
   fill: var(--muted);
+}
+
+/* The microstructure (§9 phase 24): the square of constituents with a frame, the liquid without
+   grain boundaries, each solid piece outlined faintly, and the key under it. */
+.micro-box svg {
+  display: block;
+  overflow: visible;
+}
+
+.microstructure .micro-piece {
+  stroke: var(--micro-edge);
+  stroke-width: 0.75;
+  stroke-linejoin: round;
+}
+
+.microstructure .micro-piece.liquid {
+  stroke: none;
+}
+
+.microstructure .micro-frame {
+  fill: none;
+  stroke: var(--muted);
+  shape-rendering: crispEdges;
+}
+
+.microstructure .micro-empty {
+  fill: var(--muted);
+  font-size: 12px;
+  text-anchor: middle;
+}
+
+.microstructure .micro-key {
+  fill: var(--fg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.microstructure .micro-swatch-frame {
+  fill: none;
+  stroke: var(--micro-edge);
+  stroke-width: 0.75;
 }

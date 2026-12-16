@@ -181,23 +181,67 @@
   display: none;
 }
 
-/* What the cooling mode (plan §9 phase 23) does not use: the cut with its handle, guide lines,
+/* What the cooling mode (plan §9 phases 23–24) does not use: the cut with its handle, guide lines,
    markers and bold values, the lever's knob and guide (its tie line stays, at the cooling point),
-   the lever readout, the cut's slider and number field, and the slice panel, whose box holds the
-   cooling curve. */
+   the lever readout, the cut's slider and number field, and the slice panel, whose place the
+   cooling curve and the microstructure take (or they move beside the diagram). */
 #app[data-mode="cool"] .phase-diagram :is(.cut, .cut-handle-layer, .guides, .markers),
 #app[data-mode="cool"] .phase-diagram :is(.bold-values, .lever-knob-layer, .guide.lever),
-#app[data-mode="cool"] :is(.cut-input, .lever-readout) {
+#app[data-mode="cool"] :is(.cut-input, .lever-readout, .slice-panel) {
   display: none;
 }
 
-#app[data-mode="cool"] .slice-panel svg {
+/* What only the cooling mode uses: the curve and the microstructure, and the slider row. */
+#app:not([data-mode="cool"]) :is(.cooling-panels, .cooling-row) {
+  display: none;
+}
+
+/* The plots' width alone (--plots-width), which coolingLayout.ts measures to choose the layout. */
+.plots-probe {
+  position: absolute;
+  width: var(--plots-width);
+  height: 0;
   visibility: hidden;
+  pointer-events: none;
 }
 
-/* What only the cooling mode uses: the curve over the slice panel's box, and the slider row. */
-#app:not([data-mode="cool"]) :is(.cooling-box, .cooling-row) {
-  display: none;
+/* The cooling mode's panels (§9 phase 24, coolingLayout.ts): side by side under the diagram, in
+   the slice panel's place; one over the other where that box is under 320 px; beside the diagram
+   where the row holds all three at the diagram's plot width, the slider row still under the
+   diagram's X axis and the column moved below it. */
+.cooling-panels {
+  display: flex;
+  align-items: flex-start;
+}
+
+.layout[data-cooling="stacked"] .cooling-panels {
+  flex-direction: column;
+}
+
+#app[data-mode="cool"] .layout[data-cooling="wide"] > .plots {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--plots-width) auto;
+  column-gap: 8px;
+  align-items: start;
+}
+
+.layout[data-cooling="wide"] > .plots > .phase-diagram {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.layout[data-cooling="wide"] > .plots > .cooling-panels {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.layout[data-cooling="wide"] > .plots > .cooling-row {
+  grid-column: 1;
+}
+
+#app[data-mode="cool"] .layout[data-cooling="wide"] > .controls {
+  flex-basis: 100%;
 }
 
 /* The cooling mode's slider row, directly under the plots (§10.4 item 9): X₀'s name, slider and

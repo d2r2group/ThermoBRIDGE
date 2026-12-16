@@ -24,7 +24,8 @@ export function attachPanel(
 
   let size: PlotSize = { width: 0, height: 0 };
   new ResizeObserver(([entry]) => {
-    if (!entry) return;
+    // A hidden panel (the slice panel in the cooling mode, plan §9 phase 24) keeps its size.
+    if (!entry || entry.contentRect.width === 0) return;
     const width = plotWidth(entry.contentRect.width);
     const height = plotHeight(width);
     if (width === size.width && height === size.height) return;

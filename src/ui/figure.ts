@@ -1,6 +1,8 @@
 // The figure export (plan §9 phases 20–21): the two plots as SVG or PNG images in the light
 // theme, built from the page's own SVGs. Three images: both plots together, and each plot on its
-// own, redrawn to stand alone; for a series, three at each of its cuts. The plots are first drawn
+// own, redrawn to stand alone; for a series, three at each of its cuts. In the cooling mode (phase
+// 24) four: the diagram, the cooling curve and the microstructure side by side, and each alone,
+// at the cooling point or at each cut of a series. The plots are first drawn
 // as the export shows them, at the plot size chosen in the menu (`Store.viewState`, `stateAtCut`),
 // and drawn back afterwards. The diagram's fields are vector paths (fieldPaths.ts), not the
 // screen's raster. Everything that touches the page runs in one synchronous task, so no frame
@@ -10,6 +12,7 @@ import { axisBottom, scaleLinear, select } from "d3";
 import { bands } from "../physics/boundaries";
 import { fieldAreas } from "../physics/fieldAreas";
 import type { Params } from "../physics/gibbs";
+import type { CoolingPanels } from "./coolingLayout";
 import { fieldPaths } from "./fieldPaths";
 import type { PlotHandle } from "./diagram/phaseDiagram";
 import { frameTopRight, MARGIN, SLICE_MARGIN, xTicks, type PlotSize } from "./geometry";
@@ -36,6 +39,7 @@ export interface FigurePlots {
   app: HTMLElement;
   diagram: PlotHandle;
   slice: SliceHandle;
+  cooling: CoolingPanels;
 }
 
 /** One image of the figure: its name's suffix ("", "-diagram" or "-slice") and its SVG. */
@@ -78,8 +82,12 @@ const INHERITED = [
 /** Presentation attributes (d3's axes set some) that the inlined style replaces. */
 const PRESENTATION = [...INHERITED, "opacity", "font-family"];
 
-/** The controls and their hit areas, which an image leaves out. */
-const INTERACTIVE = ".cut-handle, .cut-hit, .lever-knob";
+/**
+ * The controls and their hit areas, which an image leaves out: the cooling mode's knob goes too,
+ * the tie line marking the cooling point, but X₀'s triangle stays, marking X₀ on the axis.
+ */
+const INTERACTIVE =
+  ".cut-handle, .cut-hit, .lever-knob, .path-hit, .path-knob, .x0-handle-target, .tick-hit";
 
 /** A computed `url(...)` reference, which may carry the page's address, as `url(#id)`. */
 function localUrl(value: string): string {
@@ -410,6 +418,104 @@ export function buildFigures(
     // shows `current`.
     diagram.draw(current);
     slice.draw(other ? sliceWas : current);
+  }
+}
+
+/** The cooling curve's geometry in an export: as tall as the diagram and half as wide. */
+function exportCurve(size: PlotSize) {
+  return {
+    width: Math.round(size.width / 2),
+    height: size.height,
+    margin: { top: MARGIN.top, right: 16, bottom: MARGIN.bottom, left: MARGIN.left },
+    ownAxis: true,
+  };
+}
+
+/** The microstructure's geometry in an export: a square as tall as the diagram's plot. */
+function exportMicro(size: PlotSize) {
+  return { side: size.height, margin: { top: MARGIN.top, right: 8, bottom: 8, left: 8 } };
+}
+
+/**
+ * The cooling mode's four images of what the panels now show (plan §9 phase 24): the diagram,
+ * the curve and the microstructure side by side, their plot areas' tops level, and each alone.
+ */
+function captureCooling(
+  plots: FigurePlots,
+  fields: FieldPaths,
+  pieces: SVGSVGElement[],
+): FigureImage[] {
+  const live = [plots.diagram.svg, plots.cooling.curve.svg, plots.cooling.micro.svg];
+  const clone = (svg: SVGSVGElement, withFields: boolean) => {
+    const c = cloneBeside(svg);
+    pieces.push(c);
+    if (withFields) prependFields(c, fields);
+    inlineClone(c);
+    return c;
+  };
+  const together = live.map((svg, k) => clone(svg, k === 0));
+  const alone = live.map((svg, k) => clone(svg, k === 0));
+  const boxes = new Map([...together, ...alone].map((p) => [p, paddedBox(p)]));
+  const whole = document.createElementNS(SVG_NS, "svg");
+  let x = 0;
+  let box: DOMRect | null = null;
+  for (const [k, piece] of together.entries()) {
+    const b = boxes.get(piece)!;
+    box = union(box, new DOMRect(x + b.x, b.y, b.width, b.height));
+    piece.removeAttribute("style");
+    piece.setAttribute("x", String(x));
+    piece.setAttribute("y", "0");
+    piece.setAttribute("overflow", "visible");
+    whole.append(piece);
+    x += Number(live[k]!.getAttribute("width"));
+  }
+  fitTo(whole, box!);
+  whole.setAttribute("style", `font-family:${FONT}`);
+  for (const piece of alone) {
+    fitTo(piece, boxes.get(piece)!);
+    piece.setAttribute("style", `font-family:${FONT}`);
+  }
+  const [diagram, curve, micro] = alone as [SVGSVGElement, SVGSVGElement, SVGSVGElement];
+  return [
+    { suffix: "", svg: whole },
+    { suffix: "-diagram", svg: diagram },
+    { suffix: "-curve", svg: curve },
+    { suffix: "-microstructure", svg: micro },
+  ];
+}
+
+/**
+ * The cooling mode's images for each of `views` (plan §9 phase 24), states of one system in the
+ * cooling mode, in the light theme: the diagram at the plot size `size`, the cooling curve as
+ * tall and half as wide, the microstructure a square as tall. `current` is drawn back afterwards.
+ */
+export function buildCoolingFigures(
+  plots: FigurePlots,
+  views: readonly Readonly<State>[],
+  current: Readonly<State>,
+  size: PlotSize,
+): FigureImage[][] {
+  const { diagram, cooling } = plots;
+  const html = document.documentElement;
+  const theme = html.getAttribute("data-theme");
+  const pieces: SVGSVGElement[] = [];
+  try {
+    html.removeAttribute("data-theme");
+    const { scan } = (views[0] ?? current).diagram;
+    const fields = fieldPaths(fieldAreas(bands(scan.params, scan.window, scan)), scan.window, size);
+    return views.map((view) => {
+      diagram.draw(view, size);
+      cooling.curve.draw(view, exportCurve(size));
+      cooling.micro.draw(view, exportMicro(size));
+      return captureCooling(plots, fields, pieces);
+    });
+  } finally {
+    for (const p of pieces) if (p.isConnected) p.remove();
+    if (theme === null) html.removeAttribute("data-theme");
+    else html.setAttribute("data-theme", theme);
+    diagram.draw(current);
+    cooling.curve.draw(current);
+    cooling.micro.draw(current);
   }
 }
 

@@ -14,12 +14,21 @@ const HOST = "thermobridge.d2r2group.com";
 
 /**
  * Screen size (CSS px), height of the browser chrome above the page, device pixel ratio, touch,
- * and the zoom that fits the screen into its frame in the figure.
+ * the zoom that fits the screen into its frame in the figure, and the link it opens: the tablet
+ * shows the cooling mode on (h) below its eutectic (plan §9 phase 24).
  */
 const DEVICES = {
-  phone: { width: 390, height: 844, chrome: 110, scale: 3, mobile: true, zoom: 0.82 },
-  tablet: { width: 820, height: 1180, chrome: 74, scale: 2, mobile: true, zoom: 0.6 },
-  desktop: { width: 1512, height: 982, chrome: 82, scale: 2, mobile: false, zoom: 0.75 },
+  phone: { width: 390, height: 844, chrome: 110, scale: 3, mobile: true, zoom: 0.82, hash: "" },
+  tablet: {
+    width: 820,
+    height: 1180,
+    chrome: 74,
+    scale: 2,
+    mobile: true,
+    zoom: 0.6,
+    hash: "#h;P,600,.3",
+  },
+  desktop: { width: 1512, height: 982, chrome: 82, scale: 2, mobile: false, zoom: 0.75, hash: "" },
 };
 
 const browser = await chromium.launch();
@@ -33,7 +42,7 @@ for (const [name, d] of Object.entries(DEVICES)) {
     hasTouch: d.mobile,
     colorScheme: "light",
   });
-  await page.goto(SITE);
+  await page.goto(SITE + d.hash);
   // Lets the slice's axis transition settle.
   await page.waitForTimeout(1500);
   shots[name] = `data:image/png;base64,${(await page.screenshot()).toString("base64")}`;

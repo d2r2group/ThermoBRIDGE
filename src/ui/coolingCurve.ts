@@ -1,23 +1,36 @@
-// The cooling curve (plan §9 phase 23, §10.4 items 2–7): T up and t across, labelled *time →* with
-// no numbers, since t has no unit. The axes are fitted to the whole path for this X₀ and hold still
-// while T moves; the curve is drawn from the top down to the cooling point, with a dot there, and
-// nothing below it. Each path event reached gets a thin tick across the curve with its name and T
-// on hover ("Liquidus, 1043 K"); an arrest is always labelled ("Eutectic arrest, 634 K"). In this
-// phase the curve sits in the left half of the slice panel's box, on its own T axis, with the
-// right half empty, which an arrest's label may run into.
+// The cooling curve (plan §9 phases 23–24, §10.4 items 2–7): T up and t across, labelled *time →*
+// with no numbers, since t has no unit. The axes are fitted to the whole path for this X₀ and hold
+// still while T moves; the curve is drawn from the top down to the cooling point, with a dot
+// there, and nothing below it. Each path event reached gets a thin tick across the curve with its
+// name and T on hover ("Liquidus, 1043 K"); an arrest is always labelled ("Eutectic arrest,
+// 634 K"). Where it sits is coolingLayout.ts's: beside the diagram on its T axis, whose numbers
+// it then leaves out, or under it on a T axis of its own.
 
 import { axisLeft, line, scaleLinear, select } from "d3";
 import { timeAt, type CoolingCurve } from "../physics/enthalpy";
 import type { PathEvent } from "../physics/path";
 import { AXIS_LABELS, setAxisLabel } from "./axisLabels";
 import { formatInvariantT, formatTemperature } from "./format";
-import { MARGIN, SLICE_MARGIN, TICK_SPACING, type PlotSize } from "./geometry";
+import { TICK_SPACING } from "./geometry";
 import { pathEventText } from "./logo";
-import { attachPanel } from "./panel";
 import type { State, Store } from "./state";
 
-/** The curve's margins inside its half of the box: the diagram's left one for the T axis. */
-const CURVE_MARGIN = { top: SLICE_MARGIN.top, right: 16, bottom: 28, left: MARGIN.left } as const;
+/** Where the curve's plot area sits in its SVG, and whether its T axis carries numbers. */
+export interface CurveGeometry {
+  width: number;
+  height: number;
+  margin: { top: number; right: number; bottom: number; left: number };
+  /** False beside the diagram, whose T axis it shares: ticks without numbers, and no T label. */
+  ownAxis: boolean;
+}
+
+export interface CurveHandle {
+  svg: SVGSVGElement;
+  /** Sets the curve's geometry and draws it. */
+  resize(geometry: CurveGeometry): void;
+  /** Draws `state`, at `geometry` (a figure export's) or the curve's own. */
+  draw(state: Readonly<State>, geometry?: CurveGeometry): void;
+}
 /** Half the length of an event's tick across the curve, and its hover band's width, CSS px. */
 const TICK_HALF = 5;
 const TICK_HIT = 12;
@@ -27,6 +40,8 @@ const ARREST_LIFT = 6;
 const DOT_R = 4;
 /** The space between the T label and the widest tick label, CSS px, as panel.ts keeps it. */
 const Y_LABEL_GAP = 4;
+/** The *time →* label's baseline below the plot area, CSS px, at most the bottom margin. */
+const X_LABEL_DROP = 20;
 
 /** A path event as the curve marks it: where it is reached, and whether it is an arrest. */
 export interface CurveMark {
@@ -76,15 +91,10 @@ export function drawnCurve(curve: CoolingCurve, now: number, T: number): [number
 export const coolingNow = (state: Readonly<State>, curve: CoolingCurve) =>
   state.coolTime ?? timeAt(curve, state.cut);
 
-/** Builds the cooling curve over the left half of the slice panel's box, inside `plots`. */
-export function createCoolingCurve(plots: HTMLElement, store: Store): void {
-  const box = document.createElement("div");
-  box.className = "cooling-box";
-  plots.append(box);
-  const svg = select(box).append("svg").attr("role", "img");
-  const plot = svg
-    .append("g")
-    .attr("transform", `translate(${CURVE_MARGIN.left},${CURVE_MARGIN.top})`);
+/** Builds the cooling curve in `box`; `resize` gives it its size. */
+export function createCoolingCurve(box: HTMLElement, store: Store): CurveHandle {
+  const svg = select(box).append("svg").attr("class", "cooling-curve-svg").attr("role", "img");
+  const plot = svg.append("g");
   const frame = plot.append("path").attr("class", "frame").attr("aria-hidden", "true");
   const yAxis = plot.append("g").attr("class", "axis y-axis").attr("aria-hidden", "true");
   const xAxisLine = plot.append("line").attr("class", "domain-line").attr("aria-hidden", "true");
@@ -104,28 +114,34 @@ export function createCoolingCurve(plots: HTMLElement, store: Store): void {
     .attr("class", "cooling-empty")
     .text("The cooling path could not be computed");
 
-  let size: PlotSize = { width: 0, height: 0 };
+  let own: CurveGeometry = {
+    width: 0,
+    height: 0,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    ownAxis: true,
+  };
 
-  const draw = () => {
-    const state = store.state;
-    if (state.mode !== "cool" || size.width <= 0) return;
-    const { width, height } = size;
+  const draw = (state: Readonly<State> = store.state, geometry: CurveGeometry = own) => {
+    if (state.mode !== "cool" || geometry.width <= 0) return;
+    const { width, height, margin, ownAxis } = geometry;
     svg
-      .attr("width", width + CURVE_MARGIN.left + CURVE_MARGIN.right)
-      .attr("height", height + CURVE_MARGIN.top + CURVE_MARGIN.bottom);
+      .attr("width", width + margin.left + margin.right)
+      .attr("height", height + margin.top + margin.bottom);
+    plot.attr("transform", `translate(${margin.left},${margin.top})`);
     frame.attr("d", `M0,0H${width}V${height}`);
     const y = scaleLinear().domain([state.window.Tmin, state.window.Tmax]).range([height, 0]);
     yAxis.call(
       axisLeft(y)
         .ticks(Math.floor(height / TICK_SPACING))
-        .tickFormat((v) => String(v))
+        .tickFormat((v) => (ownAxis ? String(v) : ""))
         .tickSizeOuter(0),
     );
     xAxisLine.attr("x1", 0).attr("x2", width).attr("y1", height).attr("y2", height);
     xLabel
-      .attr("x", CURVE_MARGIN.left + width / 2)
-      .attr("y", CURVE_MARGIN.top + height + CURVE_MARGIN.bottom - 8);
-    placeLabel(yLabel.node()!, yAxis.node()!, height);
+      .attr("x", margin.left + width / 2)
+      .attr("y", margin.top + height + Math.min(margin.bottom, X_LABEL_DROP));
+    yLabel.attr("display", ownAxis ? null : "none");
+    if (ownAxis) placeLabel(yLabel.node()!, yAxis.node()!, height, margin);
 
     const cooling = state.cooling;
     empty
@@ -178,9 +194,9 @@ export function createCoolingCurve(plots: HTMLElement, store: Store): void {
       .attr("class", "arrest-label")
       .text((m) => m.text)
       .each(function (m) {
-        // Above its flat stretch, from its start, into the box's empty right half if need be;
-        // moved left where it would pass the box's right edge, but never past the T axis.
-        const room = box.clientWidth - CURVE_MARGIN.left;
+        // Above its flat stretch, from its start; moved left where it would pass the SVG's right
+        // edge, but never past the T axis.
+        const room = width + margin.right;
         const left = Math.max(0, Math.min(x(m.t), room - this.getComputedTextLength()));
         select(this)
           .attr("x", left)
@@ -202,24 +218,18 @@ export function createCoolingCurve(plots: HTMLElement, store: Store): void {
       state.coolTime !== prev.coolTime ||
       state.window !== prev.window
     )
-      draw();
+      draw(state);
   });
+  void document.fonts?.ready.then(() => draw());
 
-  // Over the slice panel's box, under the diagram's SVG, in its left half.
-  attachPanel(plots, store, (plot) => {
-    const top = MARGIN.top + plot.height + MARGIN.bottom;
-    const height = SLICE_MARGIN.top + plot.height + SLICE_MARGIN.bottom;
-    const half = Math.floor((MARGIN.left + plot.width + MARGIN.right) / 2);
-    box.style.top = `${top}px`;
-    box.style.width = `${half}px`;
-    box.style.height = `${height}px`;
-    size = {
-      width: Math.max(0, half - CURVE_MARGIN.left - CURVE_MARGIN.right),
-      height: Math.max(0, height - CURVE_MARGIN.top - CURVE_MARGIN.bottom),
-    };
-    draw();
-  });
-  void document.fonts?.ready.then(draw);
+  return {
+    svg: svg.node()!,
+    resize(geometry) {
+      own = geometry;
+      draw();
+    },
+    draw,
+  };
 }
 
 /**
@@ -227,12 +237,17 @@ export function createCoolingCurve(plots: HTMLElement, store: Store): void {
  * label. The curve does not share panel.ts's `placeYLabel`, which lines up the labels of plots
  * that are drawn while this one is hidden.
  */
-function placeLabel(label: SVGTextElement, yAxis: SVGGElement, height: number): void {
+function placeLabel(
+  label: SVGTextElement,
+  yAxis: SVGGElement,
+  height: number,
+  margin: CurveGeometry["margin"],
+): void {
   const widest = Math.max(
     0,
     ...[...yAxis.querySelectorAll<SVGTextElement>(".tick text")].map((t) => t.getBBox().width),
   );
   const { y, height: h } = label.getBBox();
-  const x = CURVE_MARGIN.left - 9 - widest - Y_LABEL_GAP - (y + h);
-  label.setAttribute("transform", `translate(${x},${CURVE_MARGIN.top + height / 2}) rotate(-90)`);
+  const x = margin.left - 9 - widest - Y_LABEL_GAP - (y + h);
+  label.setAttribute("transform", `translate(${x},${margin.top + height / 2}) rotate(-90)`);
 }
