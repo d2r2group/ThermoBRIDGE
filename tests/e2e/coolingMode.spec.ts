@@ -74,7 +74,7 @@ test("the toggle's third segment opens the mode, and switching back keeps T and 
   await expect(page.locator(".slice-panel svg")).toBeVisible();
 });
 
-test("the slider row sits right under the plots, at a wide and a narrow width", async ({
+test("the slider row tops the column, beside the plots or under them, as the cut input", async ({
   page,
 }) => {
   for (const width of [1280, 390]) {
@@ -83,11 +83,30 @@ test("the slider row sits right under the plots, at a wide and a narrow width", 
     // The curve and the microstructure, in the slice panel's place at these sizes (phase 24).
     const plots = (await page.locator(".cooling-panels").boundingBox())!;
     const row = (await page.locator(".cooling-row").boundingBox())!;
-    expect(row.y, `${width}`).toBeGreaterThanOrEqual(plots.y + plots.height);
-    expect(row.y, `${width}`).toBeLessThan(plots.y + plots.height + 20);
     const column = (await page.locator(".controls").boundingBox())!;
-    if (width === 390) expect(column.y).toBeGreaterThan(row.y);
+    await expect(page.locator(".controls > .cooling-row:first-child")).toBeVisible();
+    expect(Math.abs(row.y - column.y), `${width}`).toBeLessThan(1);
+    if (width === 1280) {
+      // Beside the plots, level with the diagram's plot area.
+      expect(row.x).toBeGreaterThanOrEqual(plots.x + plots.width);
+      const diagram = (await page.locator(".phase-diagram svg").boundingBox())!;
+      expect(Math.abs(row.y - diagram.y - 12)).toBeLessThan(1);
+    } else {
+      expect(row.y).toBeGreaterThanOrEqual(plots.y + plots.height);
+      expect(row.y).toBeLessThan(plots.y + plots.height + 20);
+    }
   }
+});
+
+test("the slider row's number field is as tall as Play and Restart", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openCooling(page);
+  const height = async (selector: string) =>
+    (await page.locator(`.cooling-row ${selector}`).boundingBox())!.height;
+  const field = await height("input[type=number]");
+  expect(field).toBe(44);
+  expect(await height(".cooling-play")).toBe(field);
+  expect(await height(".cooling-restart")).toBe(field);
 });
 
 test("a drag of the line or the knob, in any direction, moves T and leaves X₀", async ({

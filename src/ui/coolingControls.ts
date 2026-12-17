@@ -1,13 +1,14 @@
-// The cooling mode's slider row (plan §9 phase 23, §10.4 items 7 and 9): directly under the plots
-// at every width, never in the side column, so that it stays beside the diagram when the column
-// moves below. It holds X₀'s slider (0–1 in steps of 0.005) and number field, Play/Pause and
-// Restart. The slider shows X₀ rounded to its step but leaves the stored X₀ as it is until it is
-// moved itself, so that a lever value of 0.3172 survives a switch of mode. Play moves the cooling
-// point at the curve's own time, so that it rests at each arrest for as long as the arrest lasts,
-// the whole path in PATH_MS; it starts from the current T (from the top if T is at the bottom),
-// and stops at the bottom, on Pause, on a press or key on the diagram, on any move of the point or
-// X₀ that is not its own, and on a switch of mode. Restart puts the point at the top without
-// playing.
+// The cooling mode's slider row (plan §9 phase 23, §10.4 items 7 and 9): under the diagram where
+// the panels sit beside it and the column moves below, otherwise at the top of the side column,
+// where the other modes keep their cut input (coolingLayout.ts moves it). It holds X₀'s slider
+// (0–1 in steps of 0.005) and number field, Play/Pause and Restart; a drag of the slider holds
+// the microstructure until the release (`State.x0Moving`). The slider shows X₀ rounded to its
+// step but leaves the stored X₀ as it is until it is moved itself, so that a lever value of
+// 0.3172 survives a switch of mode. Play moves the cooling point at the curve's own time, so that
+// it rests at each arrest for as long as the arrest lasts, the whole path in PATH_MS; it starts
+// from the current T (from the top if T is at the bottom), and stops at the bottom, on Pause, on
+// a press or key on the diagram, on any move of the point or X₀ that is not its own, and on a
+// switch of mode. Restart puts the point at the top without playing.
 
 import { setLabel } from "./buttons";
 import { timeAt } from "../physics/enthalpy";
@@ -26,6 +27,8 @@ let nextId = 0;
 
 /** The row's controls, for main.ts to stop Play from the diagram. */
 export interface CoolingControls {
+  /** The row, for coolingLayout.ts to place. */
+  row: HTMLElement;
   /** Stops Play on a press or key in `element` (the diagram). */
   stopOn(element: HTMLElement): void;
 }
@@ -70,6 +73,15 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   plots.append(row);
 
   range.addEventListener("input", () => store.setX0(range.valueAsNumber));
+  // A drag of the slider holds the microstructure until the release (`State.x0Moving`).
+  range.addEventListener("pointerdown", () => {
+    store.setX0Moving(true);
+    const end = () => {
+      for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, end);
+      store.setX0Moving(false);
+    };
+    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, end);
+  });
   // As the lever's field: a value that is not a number shows X₀ again, one outside [0, 1] where it
   // was clamped to.
   number.addEventListener("change", () => {
@@ -164,6 +176,7 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   });
 
   return {
+    row,
     stopOn(element) {
       element.addEventListener("pointerdown", stop, { capture: true });
       element.addEventListener(

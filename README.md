@@ -51,12 +51,14 @@ Details has the key.
   the validity checks.
 - **$\Delta g^M$ | α | $T(t)$**, right of ⓘ, switches modes. **$T(t)$**, the **cooling
   mode**, follows one composition $X_0$ down in T in equilibrium: drag the vertical line or its
-  knob to move T, the triangle under the X axis or the slider under the plots to move $X_0$,
-  with **Play** and **Restart**. Its cooling curve (T against time, at a constant rate of heat
-  extraction, with a flat arrest at each invariant) and a schematic of the microstructure (12
-  grains seeded by $X_0$, with lamellar colonies, shells, rims, precipitates and droplets, each
-  by area as its mole fraction and named with its share below) sit right of the diagram where
-  the window is wide enough, else in the slice's place, one over the other on a narrow phone.
+  knob to move T, the triangle under the X axis or the slider atop the side column (under the
+  diagram when the panels sit beside it) to move $X_0$, with **Play** and **Restart**. Its
+  cooling curve (T against time, at a constant rate of heat extraction, with a flat arrest at
+  each invariant) and a schematic of the microstructure (12 grains seeded by $X_0$ and redrawn
+  when a drag of $X_0$ is let go, with lamellar colonies, shells, rims, precipitates and
+  droplets, each by area as its mole fraction and named with its share below) sit right of the
+  diagram where the window is wide enough, else in the slice's place, one over the other on a
+  narrow phone.
   **Export figure(s)** then saves the three panels, at T or 1 K below each event on the path.
   **α** switches to the **α mode**, which drops the cut and the slice
   for a pad of $\alpha_\mathrm{s}$ (across) and $\alpha_\mathrm{l}$ (up) and

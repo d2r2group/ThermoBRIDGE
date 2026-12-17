@@ -126,6 +126,7 @@ export function createPathLayer(
     keyStep: x0AfterKey,
     onChange: (X) => store.setX0(X),
     draggingClass: "x0-dragging",
+    onDrag: (dragging) => store.setX0Moving(dragging),
   });
 
   return (state, size) => {

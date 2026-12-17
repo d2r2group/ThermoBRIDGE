@@ -99,16 +99,20 @@ header .theme-toggle {
   }
 }
 
-/* Below 260 px of page width (a 280 px phone) even the logo's line without the logo, the two
-   buttons, the three-way mode toggle and the gaps (260 px), would overflow the page, so the gaps
-   and the toggle's padding tighten. */
-@container app (max-width: 16.25rem) {
+/* Below 340 px of page width (a 360 px phone or narrower) the logo's line, with the mark (56 px),
+   the two buttons, the three-way mode toggle (136 px) and four gaps (328 px, 12 px kept for the
+   fonts), would squeeze the mark, which the toggle's 44 px segments cannot give way to, so the
+   toggle takes a row of its own, between the logo's line and the main row. */
+@container app (max-width: 21.2rem) {
   header {
-    column-gap: 0.5rem;
+    grid-template-areas:
+      "logo info . . theme"
+      "mode mode mode mode mode"
+      "main main main main main";
   }
 
-  .mode-toggle label {
-    padding: 0 0.375rem;
+  header .mode-toggle {
+    justify-self: start;
   }
 }
 

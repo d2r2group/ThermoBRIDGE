@@ -85,6 +85,26 @@ test("the grains hold still while T moves, and change with X₀", async ({ page 
   await expect.poll(grains).not.toBe(at600);
 });
 
+test("a drag of X₀'s triangle holds the square, faded, and redraws it on the release", async ({
+  page,
+}) => {
+  await openAt(page, "h", 600, 0.3);
+  const grains = () => micro(page).locator(".micro-piece").first().getAttribute("d");
+  const before = await grains();
+  const handle = (await page.locator(".x0-handle").boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const dx of [10, 20, 30]) await page.mouse.move(x + dx, y);
+  await expect.poll(() => page.locator(".x0-handle").getAttribute("aria-valuenow")).not.toBe("0.3");
+  await expect(micro(page)).toHaveClass(/held/);
+  expect(await grains()).toBe(before);
+  await page.mouse.up();
+  await expect(micro(page)).not.toHaveClass(/held/);
+  await expect.poll(grains).not.toBe(before);
+});
+
 /** The boxes of the diagram, the curve, the microstructure, the slider row and the column. */
 async function boxes(page: Page) {
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
@@ -120,17 +140,47 @@ for (const { width, height, layout } of [
         .locator(".microstructure .micro-frame")
         .evaluate((el) => (el as SVGRectElement).height.baseVal.value);
       expect(plotHeight).toBe(b.diagram.height - 12 - 44);
+      // The diagram grows until the three fill the row, within 40 px of the window's edge.
+      expect(b.micro.x + b.micro.width).toBeGreaterThan(width - 40);
       below(b.diagram, b.row);
       below(b.row, b.column);
     } else if (layout === "split") {
       below(b.diagram, b.curve);
       expect(b.micro.y).toBe(b.curve.y);
+      // The two plot areas as tall.
+      const height = (selector: string) =>
+        page.locator(selector).evaluate((el) => el.getBoundingClientRect().height);
+      expect(
+        Math.abs((await height(".micro-frame")) - (await height(".cooling-box .frame"))),
+      ).toBeLessThan(1.5);
       expect(b.micro.x).toBeGreaterThanOrEqual(b.curve.x + b.curve.width - 1);
-      below(b.micro, b.row);
+      // The square's right edge on the diagram's plot area's: both SVGs end 13 px beyond it.
+      const right = (selector: string) =>
+        page.locator(selector).evaluate((el) => el.getBoundingClientRect().right);
+      expect(
+        Math.abs((await right(".micro-frame")) - (await right(".phase-diagram .frame"))),
+      ).toBeLessThan(1.5);
     } else {
       below(b.diagram, b.curve);
       below(b.curve, b.micro);
-      below(b.micro, b.row);
+      // The curve and the square as wide as the diagram's plot area, edge on edge.
+      const edges = (selector: string) =>
+        page.locator(selector).evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.left, r.right];
+        });
+      const plot = await edges(".phase-diagram .frame");
+      for (const selector of [".cooling-box .frame", ".micro-frame"]) {
+        const [left, right] = await edges(selector);
+        expect(Math.abs(left! - plot[0]!), selector).toBeLessThan(1.5);
+        expect(Math.abs(right! - plot[1]!), selector).toBeLessThan(1.5);
+      }
+    }
+    if (layout !== "wide") {
+      // The slider row tops the column, beside the plots or under them.
+      expect(Math.abs(b.row.y - b.column.y)).toBeLessThan(1);
+      const beside = b.column.x >= b.micro.x + b.micro.width;
+      if (!beside) below(b.micro, b.row);
     }
     // Nothing scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

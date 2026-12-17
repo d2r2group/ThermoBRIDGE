@@ -164,7 +164,7 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
     ],
   },
   {
-    heading: "Under the plots, in the cooling mode",
+    heading: "Atop the column, or under the diagram, in the cooling mode",
     keys: [
       {
         selector: ".cooling-row input[type=range]",

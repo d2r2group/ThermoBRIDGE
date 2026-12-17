@@ -211,12 +211,23 @@ describe("mixtureNames", () => {
 
 describe("coolingSizes", () => {
   it("puts the panels beside the diagram where all three fit at the diagram's plot width", () => {
-    const wide = coolingSizes(1248, 601);
+    const wide = coolingSizes(1248, 601, 200);
     expect(wide.layout).toBe("wide");
+    expect(wide.box).toBe(601);
     expect(wide.curve.ownAxis).toBe(false);
     expect(wide.curve.height).toBe(269);
     expect(wide.curve.width).toBe(269);
     expect(wide.micro.side).toBe(269);
+  });
+
+  it("grows the diagram there until the row is full, the window's height or 888 px", () => {
+    // 629 + 8 + 12 + 283 + 16 + 8 + 283 + 8 = 1247 px of the row's 1248.
+    const grown = coolingSizes(1248, 601);
+    expect(grown.box).toBe(629);
+    expect(grown.curve.width).toBe(283);
+    expect(grown.micro.side).toBe(283);
+    expect(coolingSizes(1248, 601, 275).box).toBe(613);
+    expect(coolingSizes(2400, 601).box).toBe(888);
   });
 
   it("splits the slice panel's box where they do not, and stacks them under 320 px", () => {
@@ -224,10 +235,18 @@ describe("coolingSizes", () => {
     expect(split.layout).toBe("split");
     expect(split.curve.ownAxis).toBe(true);
     expect(split.micro.side).toBe(360);
-    expect(coolingSizes(358, 600).layout).toBe("split");
+    // The curve fills the box up to the square, which ends 13 px from its right, as the diagram.
+    expect(50 + split.curve.width + 16 + 8 + split.micro.side + 13).toBe(841);
+    // On a phone the square is narrower than the plot is high, and the curve as tall as it.
+    const phone = coolingSizes(358, 600);
+    expect(phone.layout).toBe("split");
+    expect(phone.micro.side).toBe(158);
+    expect(phone.curve.height).toBe(phone.micro.side);
     const stacked = coolingSizes(248, 600);
     expect(stacked.layout).toBe("stacked");
-    expect(stacked.micro.side).toBe(160);
+    // Both as wide as the diagram's plot area, 248 − 50 − 13 px.
+    expect(stacked.curve.width).toBe(185);
+    expect(stacked.micro.side).toBe(185);
   });
 });
 

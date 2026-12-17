@@ -3,7 +3,7 @@
 // and its share. Areas are mole fractions (A1); the shapes are conventions (A6).
 //
 // The square is a Voronoi tiling of 12 seeds from a generator seeded by X₀, so that a drag in T
-// never reshuffles them. Every constituent takes a *region*: the ring between two copies of a
+// never reshuffles them (a drag of X₀ would, so the square waits for its release). Every constituent takes a *region*: the ring between two copies of a
 // family of convex shapes, each scaled about its centre (the cells about their seeds). Scaled by
 // k, the cells cover k² of the square, so the constituents nest as rings by area: primary grains
 // at the cores (each cell scaled by √(their share), the liquid the background), a peritectic shell
@@ -680,7 +680,8 @@ const colour = (t: Tint) => `var(${TINTS[t]})`;
 
 /**
  * Builds the microstructure's SVG in `box`, the square with its key under it. It draws in the
- * cooling mode only; `resize` gives it its size.
+ * cooling mode only; `resize` gives it its size. While X₀ is dragged (`State.x0Moving`) it keeps
+ * its last drawing, faded, until the release.
  */
 export function createMicrostructure(box: HTMLElement, store: Store): MicroHandle {
   const svg = select(box).append("svg").attr("class", "microstructure").attr("role", "img");
@@ -735,12 +736,17 @@ export function createMicrostructure(box: HTMLElement, store: Store): MicroHandl
     );
   };
 
+  // While X₀ is dragged the square keeps its last grains, faded, and redraws on the release, as
+  // each X₀ would reshuffle them.
   store.subscribe((state, prev) => {
+    svg.classed("held", state.x0Moving);
+    if (state.x0Moving && state.mode === prev.mode && state.diagram === prev.diagram) return;
     if (
       state.mode !== prev.mode ||
       state.cooling !== prev.cooling ||
       state.cut !== prev.cut ||
-      state.diagram !== prev.diagram
+      state.diagram !== prev.diagram ||
+      state.x0Moving !== prev.x0Moving
     )
       draw(state);
   });

@@ -26,6 +26,8 @@ export interface AxisDragOptions {
   snap?: (value: number) => number;
   /** The class `svg` has during a drag, for the `grabbing` cursor and the lifted look. */
   draggingClass: string;
+  /** Told when a pointer drag starts (true) and ends (false), after its last value. */
+  onDrag?: (dragging: boolean) => void;
 }
 
 /**
@@ -45,6 +47,7 @@ export function attachAxisDrag({
   onChange,
   snap = (v) => v,
   draggingClass,
+  onDrag,
 }: AxisDragOptions): void {
   /** The value under the pointer, before the offset. */
   const pointerValue = (event: PointerEvent) => {
@@ -61,6 +64,7 @@ export function attachAxisDrag({
     drag = { pointerId: event.pointerId, offset: value() - pointerValue(event) };
     svg.setPointerCapture(event.pointerId);
     svg.classList.add(draggingClass);
+    onDrag?.(true);
     event.preventDefault();
     // Another drag's target may lie under this one (the lever's knob is on the cut).
     event.stopPropagation();
@@ -77,6 +81,7 @@ export function attachAxisDrag({
     moves.flush();
     drag = null;
     svg.classList.remove(draggingClass);
+    onDrag?.(false);
   };
   for (const target of targets) target.addEventListener("pointerdown", onDown);
   svg.addEventListener("pointermove", onMove);

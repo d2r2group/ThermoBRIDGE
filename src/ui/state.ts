@@ -129,6 +129,11 @@ export interface State {
    * field labels and points' names as a preview does, rather than flash them.
    */
   alphaMoving: boolean;
+  /**
+   * Whether X₀ is being dragged, by its triangle under the diagram or the cooling mode's slider:
+   * the microstructure, whose grains are seeded by X₀, then waits for the release.
+   */
+  x0Moving: boolean;
 }
 
 export type Listener = (state: Readonly<State>, prev: Readonly<State>) => void;
@@ -268,6 +273,7 @@ export class Store {
       coolTime: null,
       alphaLock: false,
       alphaMoving: false,
+      x0Moving: false,
     };
   }
 
@@ -451,6 +457,7 @@ export class Store {
       coolTime: null,
       alphaLock: false,
       alphaMoving: false,
+      x0Moving: false,
     });
   }
 
@@ -506,6 +513,7 @@ export class Store {
       X0: kept.state.X0,
       coolTime: null,
       alphaMoving: false,
+      x0Moving: false,
     });
   }
 
@@ -523,6 +531,11 @@ export class Store {
   /** Sets whether the α mode's knob or slider is moving (`State.alphaMoving`). */
   setAlphaMoving(moving: boolean): void {
     if (moving !== this.#state.alphaMoving) this.#update({ alphaMoving: moving });
+  }
+
+  /** Sets whether X₀ is being dragged (`State.x0Moving`). */
+  setX0Moving(moving: boolean): void {
+    if (moving !== this.#state.x0Moving) this.#update({ x0Moving: moving });
   }
 
   /** Moves the lever rule's X₀ to X, clamped into [0, 1]; a value that is not a number is ignored. */

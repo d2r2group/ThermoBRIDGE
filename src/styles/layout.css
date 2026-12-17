@@ -9,9 +9,10 @@
    padding, the 44 px header and its margin), 94 px to the two plots' top and bottom margins and
    16 px below them, which leaves P = 100svh − 182 px for the two plot areas, each P wide and
    P / 2 high; the plots are P plus 63 px of side margins wide. Below 47.3rem of page width the
-   header takes two rows, 52 px more, so P = 100svh − 234 px. Narrowing stops at 160 px high plot
-   areas, their least height, and widening at 55.5rem. The small viewport (svh) keeps the slice in
-   view while the browser's toolbars show.
+   header takes two rows, 52 px more, so P = 100svh − 234 px, and below 21.2rem three, so
+   P = 100svh − 286 px. Narrowing stops at 160 px high plot areas, their least height, and
+   widening at 55.5rem. The small viewport (svh) keeps the slice in view while the browser's
+   toolbars show.
 
    The column sits beside the plots wherever the window's width leaves it 19rem next to them, and
    takes the rest of the row; otherwise it wraps under them, where the plots, alone in their row,
@@ -45,6 +46,13 @@
 @container app (max-width: 47.3rem) {
   .layout {
     --plots-chrome: 234px;
+  }
+}
+
+/* Below 340 px the header's mode toggle takes a third row, 52 px more (header.css). */
+@container app (max-width: 21.2rem) {
+  .layout {
+    --plots-chrome: 286px;
   }
 }
 
@@ -196,7 +204,10 @@
   display: none;
 }
 
-/* The plots' width alone (--plots-width), which coolingLayout.ts measures to choose the layout. */
+/* The plots' width alone (--plots-width), which coolingLayout.ts measures to choose the layout,
+   and the tallest plot area the wide layout's diagram may take, as a height of its own: the
+   window less 72 px above the plots, the diagram's 56 px of margins, the slider row's 52 px and
+   16 px below. Each probe is empty in the other direction, so that neither scrolls the page. */
 .plots-probe {
   position: absolute;
   width: var(--plots-width);
@@ -205,10 +216,17 @@
   pointer-events: none;
 }
 
+.plots-probe.room {
+  top: 0;
+  width: 0;
+  height: max(0px, var(--plots-window) - var(--plots-chrome) - 14px);
+}
+
 /* The cooling mode's panels (§9 phase 24, coolingLayout.ts): side by side under the diagram, in
    the slice panel's place; one over the other where that box is under 320 px; beside the diagram
    where the row holds all three at the diagram's plot width, the slider row still under the
-   diagram's X axis and the column moved below it. */
+   diagram's X axis and the column moved below it, and the diagram widened to fill the row
+   (--cool-plots-width). */
 .cooling-panels {
   display: flex;
   align-items: flex-start;
@@ -221,7 +239,7 @@
 #app[data-mode="cool"] .layout[data-cooling="wide"] > .plots {
   display: grid;
   flex: none;
-  grid-template-columns: var(--plots-width) auto;
+  grid-template-columns: var(--cool-plots-width, var(--plots-width)) auto;
   column-gap: 8px;
   align-items: start;
 }
@@ -244,8 +262,9 @@
   flex-basis: 100%;
 }
 
-/* The cooling mode's slider row, directly under the plots (§10.4 item 9): X₀'s name, slider and
-   number field, then Play/Pause and Restart; on a narrow phone the buttons wrap under the slider.
+/* The cooling mode's slider row under the diagram in the wide layout (§10.4 item 9): X₀'s name,
+   slider and number field, then Play/Pause and Restart; on a narrow phone the buttons wrap under
+   the slider.
    Its left edge is the plot area's, so the slider lines up with the X axis. */
 .cooling-row {
   display: grid;
@@ -266,6 +285,11 @@
   min-height: 44px;
   margin: 0;
   accent-color: var(--fg);
+}
+
+/* The number field as tall as Play and Restart beside it, which keep the 44 px touch target. */
+.cooling-row .field-input {
+  min-height: 44px;
 }
 
 .cooling-row .btn {
@@ -294,6 +318,29 @@
   .cooling-play {
     grid-column: 1 / 3;
   }
+}
+
+/* The slider row at the top of the side column (all but the wide layout, coolingLayout.ts), laid
+   out as the cut input there: its name above, the slider and the number field, then Play/Pause
+   and Restart, Restart free to run on into the field's track, so that the field keeps its width. */
+.controls > .cooling-row {
+  grid-template-columns: auto minmax(0, 1fr) 6rem;
+  margin: 0;
+  padding-left: 0;
+}
+
+.controls > .cooling-row label {
+  grid-column: 1 / -1;
+}
+
+.controls > .cooling-row input[type="range"] {
+  grid-column: 1 / 3;
+}
+
+.controls > .cooling-row .btn {
+  grid-row: 3;
+  grid-column: auto;
+  justify-self: start;
 }
 
 /* The α mode's values, where the cut's slider and field were: a name and a number field each. */

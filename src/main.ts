@@ -51,11 +51,12 @@ probe.remove();
 // Labels and Share; under the logo on a narrow phone), with the theme button at the far right; then
 // the plots, fitted to the window's height, with the α mode's pad over the lower one's box (phase
 // 17), or in the cooling mode the cooling curve and the microstructure in the lower one's place or
-// beside the diagram, and the slider row under them (phases 23–24, coolingLayout.ts), and a
-// column beside them where it has 19rem, or below them otherwise: the cut input (in the
-// α mode, the α values in its place), the lever readout (while the lever rule is on), the readout
-// (for screen readers only), the export row (Export TDB and Export figure(s), §9 phase 20) and
-// the Parameters panel. The footer follows, after <main>.
+// beside the diagram (phases 23–24, coolingLayout.ts), and a column beside them where it has
+// 19rem, or below them otherwise: the cut input (in the α mode, the α values in its place; in the
+// cooling mode its slider row, which moves under the diagram where the panels sit beside it), the
+// lever readout (while the lever rule is on), the readout (for screen readers only), the export
+// row (Export TDB and Export figure(s), §9 phase 20) and the Parameters panel. The footer
+// follows, after <main>.
 const header = document.createElement("header");
 const mainRow = document.createElement("div");
 mainRow.className = "main-row";
@@ -103,13 +104,17 @@ const slicePlot = createSlicePanel(slice, store);
 const timing = new URLSearchParams(location.search).has("timing");
 const alphaCache = new AlphaCache();
 createAlphaPad(plots, controls, store, { cache: alphaCache });
+const coolingControls = createCoolingControls(plots, store);
+coolingControls.stopOn(diagram);
 figurePlots = {
   app,
   diagram: diagramPlot,
   slice: slicePlot,
-  cooling: createCoolingPanels(plots, layout, store),
+  cooling: createCoolingPanels(plots, layout, store, {
+    row: coolingControls.row,
+    column: controls,
+  }),
 };
-createCoolingControls(plots, store).stopOn(diagram);
 createFooter(document.body);
 
 // A share link (plan §8 row 19), at start-up or pasted into an open tab: the fragment is imported,

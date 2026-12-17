@@ -1394,6 +1394,11 @@
   overflow: visible;
 }
 
+/* Faded while X₀ is dragged, until the release redraws it. */
+.microstructure.held {
+  opacity: 0.5;
+}
+
 .microstructure .micro-piece {
   stroke: var(--micro-edge);
   stroke-width: 0.75;
