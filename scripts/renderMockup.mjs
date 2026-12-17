@@ -16,8 +16,9 @@ const HOST = "thermobridge.d2r2group.com";
 
 /**
  * Screen size (CSS px), height of the browser chrome above the page, device pixel ratio, touch,
- * the zoom that fits the screen into its frame in the figure, and the link it opens: the tablet
- * shows the cooling mode on (h) below its eutectic (plan §9 phase 24).
+ * the zoom that fits the screen into its frame in the figure, and the link it opens: one mode
+ * each, the phone in the Δg^M mode, the tablet in the cooling mode on (h) below its eutectic (plan
+ * §9 phase 24) and the desktop in the α mode on (h).
  */
 const DEVICES = {
   phone: { width: 390, height: 844, chrome: 110, scale: 3, mobile: true, zoom: 0.82, hash: "" },
@@ -30,7 +31,15 @@ const DEVICES = {
     zoom: 0.6,
     hash: "#h;P,600,.3",
   },
-  desktop: { width: 1512, height: 982, chrome: 82, scale: 2, mobile: false, zoom: 0.75, hash: "" },
+  desktop: {
+    width: 1512,
+    height: 982,
+    chrome: 82,
+    scale: 2,
+    mobile: false,
+    zoom: 0.75,
+    hash: "#h;A",
+  },
 };
 
 const browser = await chromium.launch();
