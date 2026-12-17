@@ -3,30 +3,9 @@
 // selected segment filled with --selected. It also marks the page with the mode
 // (`#app[data-mode]`), which the styles use to hide what a mode does not use.
 
-import type { Mode, Store } from "./state";
+import { MODES } from "./modes";
+import type { Store } from "./state";
 import { uniqueId } from "./dom";
-
-/** The segments, in order: the visible label (HTML), the spoken name and the tooltip. */
-export const MODES: readonly { mode: Mode; html: string; name: string; title: string }[] = [
-  {
-    mode: "dg",
-    html: "Δ<i>g</i><sup><i>M</i></sup>",
-    name: "Delta g M",
-    title: "Move a cut through one system, with its Gibbs energy curves below",
-  },
-  {
-    mode: "alpha",
-    html: "<i>α</i>",
-    name: "Alpha",
-    title: "Move through the systems by their interaction parameters α",
-  },
-  {
-    mode: "cool",
-    html: "<i>T</i>(<i>t</i>)",
-    name: "Cooling",
-    title: "Follow one composition as it cools, with its cooling curve and microstructure",
-  },
-];
 
 /** Appends the toggle to `header` and marks `app` with the mode. */
 export function createModeToggle(header: HTMLElement, app: HTMLElement, store: Store): void {

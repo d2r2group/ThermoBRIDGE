@@ -16,6 +16,7 @@
 // could not fill their share: the largest fills the ring and the rest are scattered over it. A
 // host that has gone and holds nothing but what is scattered hands that to its own host.
 
+import { COOLING_FAILED, type PanelHandle } from "./panel";
 import { Delaunay, select, type Selection } from "d3";
 import {
   constituentsAt,
@@ -147,8 +148,14 @@ export function cellsOf(X0: number): Family {
   };
 }
 
+/** Discs as a family, with a lookup of those near a point. */
+interface DiscFamily extends Family {
+  /** Whether a disc comes within `pad` of (x, y): its centre nearer than its radius plus `pad`. */
+  near(x: number, y: number, pad: number): boolean;
+}
+
 /** Discs as a family, looked up through a grid of buckets. */
-function discFamily(shapes: Shape[]): Family {
+function discFamily(shapes: Shape[]): DiscFamily {
   const rMax = Math.max(1e-9, ...shapes.map((s) => s.r));
   const cell = 2 * rMax;
   const buckets = new Map<string, number[]>();
@@ -158,22 +165,29 @@ function discFamily(shapes: Shape[]): Family {
     if (list) list.push(k);
     else buckets.set(key, [k]);
   });
+  /** The first disc within `reach` buckets of (x, y) for which `hit` holds, or −1. */
+  const find = (x: number, y: number, reach: number, hit: (s: Shape) => boolean) => {
+    const i = Math.floor(x / cell);
+    const j = Math.floor(y / cell);
+    for (let di = -reach; di <= reach; di++) {
+      for (let dj = -reach; dj <= reach; dj++) {
+        for (const k of buckets.get(`${i + di},${j + dj}`) ?? []) if (hit(shapes[k]!)) return k;
+      }
+    }
+    return -1;
+  };
   return {
     shapes,
     area: shapes.reduce((a, s) => a + Math.PI * s.r * s.r, 0),
-    locate(x, y) {
-      const i = Math.floor(x / cell);
-      const j = Math.floor(y / cell);
-      for (let di = -1; di <= 1; di++) {
-        for (let dj = -1; dj <= 1; dj++) {
-          for (const k of buckets.get(`${i + di},${j + dj}`) ?? []) {
-            const s = shapes[k]!;
-            if (Math.hypot(x - s.cx, y - s.cy) < s.r) return k;
-          }
-        }
-      }
-      return -1;
-    },
+    locate: (x, y) => find(x, y, 1, (s) => Math.hypot(x - s.cx, y - s.cy) < s.r),
+    // A centre within rMax + pad lies at most that many cells away.
+    near: (x, y, pad) =>
+      find(
+        x,
+        y,
+        Math.ceil((rMax + pad) / cell),
+        (s) => Math.hypot(x - s.cx, y - s.cy) < s.r + pad,
+      ) >= 0,
   };
 }
 
@@ -284,16 +298,23 @@ function hoist(n: Node): void {
   );
 }
 
-/** Scatters discs of area `area` over `target`, apart from `taken`, from the lattice of `seed`. */
-function scatter(target: Region, area: number, r0: number, seed: number, taken: Shape[]): Shape[] {
-  const room = regionArea(target);
-  if (!(area > 0) || !(room > 0)) return [];
-  const q = Math.min(1, area / room);
-  // Above about 2/3 of the room the dots grow to fill it, keeping the lattice.
-  let r = q > 0.67 ? r0 * Math.sqrt(1.48 * q) : r0;
-  let n = Math.max(1, Math.round(area / (Math.PI * r * r)));
-  r = Math.sqrt(area / (n * Math.PI));
-  // A hexagonal lattice over the square, jittered and shuffled once for the seed.
+/** A scatter's lattice: its candidate centres in the order they are tried, and its discs' angle. */
+interface Lattice {
+  /** The centres' x and y, interleaved: packed, since a lattice holds thousands. */
+  candidates: Float64Array;
+  angle: number;
+}
+
+/** The lattices made, by seed and base radius: they depend on nothing else. */
+const lattices = new Map<string, Lattice>();
+/** How many lattices are kept, about 120 kB each; a Play run of one X₀ uses a few. */
+const LATTICES_KEPT = 32;
+
+/** The hexagonal lattice over the square for `seed` and base radius `r0`, jittered and shuffled. */
+function latticeOf(seed: number, r0: number): Lattice {
+  const key = `${seed} ${r0}`;
+  let lattice = lattices.get(key);
+  if (lattice) return lattice;
   const d = LATTICE * r0;
   const next = random(seed);
   const ox = d * next();
@@ -310,24 +331,40 @@ function scatter(target: Region, area: number, r0: number, seed: number, taken: 
     const k = Math.floor(next() * (i + 1));
     [candidates[i], candidates[k]] = [candidates[k]!, candidates[i]!];
   }
+  lattice = { candidates: Float64Array.from(candidates.flat()), angle: Math.PI * next() };
+  if (lattices.size >= LATTICES_KEPT) lattices.delete(lattices.keys().next().value!);
+  lattices.set(key, lattice);
+  return lattice;
+}
+
+/** Scatters discs of area `area` over `target`, apart from `taken`, from the lattice of `seed`. */
+function scatter(target: Region, area: number, r0: number, seed: number, taken: Shape[]): Shape[] {
+  const room = regionArea(target);
+  if (!(area > 0) || !(room > 0)) return [];
+  const q = Math.min(1, area / room);
+  // Above about 2/3 of the room the dots grow to fill it, keeping the lattice.
+  let r = q > 0.67 ? r0 * Math.sqrt(1.48 * q) : r0;
+  let n = Math.max(1, Math.round(area / (Math.PI * r * r)));
+  r = Math.sqrt(area / (n * Math.PI));
+  const { candidates, angle } = latticeOf(seed, r0);
   const clear = taken.length > 0 ? discFamily(taken) : null;
-  // Inside the square, so that no disc loses area over its edge.
-  const free = candidates.filter(
-    ([x, y]) =>
-      x >= r &&
-      x <= 1 - r &&
-      y >= r &&
-      y <= 1 - r &&
-      inRegion(target, x, y) >= 0 &&
-      !(clear && clear.shapes.some((s) => Math.hypot(x - s.cx, y - s.cy) < s.r + r)),
-  );
+  // The first n free candidates: inside the square, so that no disc loses area over its edge,
+  // in the target and apart from what is taken.
+  const free: [number, number][] = [];
+  for (let i = 0; i < candidates.length; i += 2) {
+    const x = candidates[i]!;
+    const y = candidates[i + 1]!;
+    if (x < r || x > 1 - r || y < r || y > 1 - r) continue;
+    if (inRegion(target, x, y) < 0 || clear?.near(x, y, r)) continue;
+    free.push([x, y]);
+    if (free.length === n) break;
+  }
   if (free.length < n) {
     n = free.length;
     if (n === 0) return [];
     r = Math.sqrt(area / (n * Math.PI));
   }
-  const angle = Math.PI * next();
-  return free.slice(0, n).map(([cx, cy]) => ({ cx, cy, poly: null, r, angle }));
+  return free.map(([cx, cy]) => ({ cx, cy, poly: null, r, angle }));
 }
 
 /** The base radius of what `kind` scatters, in the unit square's units, for a side of `side` px. */
@@ -637,16 +674,10 @@ export interface MicroGeometry {
 
 /** A line of the key, its swatch and its gap to the next, CSS px. */
 const KEY_LINE = 16;
+/** How many layouts the view keeps per path; a Play run makes one per frame. */
+const LAYOUTS_KEPT = 64;
 const KEY_GAP = 10;
 const SWATCH = 10;
-
-export interface MicroHandle {
-  svg: SVGSVGElement;
-  /** Sets the panel's geometry and draws it. */
-  resize(geometry: MicroGeometry): void;
-  /** Draws `state`, at `geometry` (a figure export's) or the panel's own. */
-  draw(state: Readonly<State>, geometry?: MicroGeometry): void;
-}
 
 /** A scaled copy of a shape as path data, in px. */
 function shapePath(s: Shape, k: number, px: number): string {
@@ -684,22 +715,40 @@ const colour = (t: Tint) => `var(${TINTS[t]})`;
  * cooling mode only; `resize` gives it its size. While X₀ is dragged (`State.x0Moving`) it keeps
  * its last drawing, faded, until the release.
  */
-export function createMicrostructure(box: HTMLElement, store: Store): MicroHandle {
+export function createMicrostructure(box: HTMLElement, store: Store): PanelHandle<MicroGeometry> {
   const svg = select(box).append("svg").attr("class", "microstructure").attr("role", "img");
   const defs = svg.append("defs");
   const square = svg.append("g").attr("class", "micro-square");
   const pieces = square.append("g").attr("class", "micro-pieces");
   const frame = square.append("rect").attr("class", "micro-frame").attr("aria-hidden", "true");
-  const empty = square
-    .append("text")
-    .attr("class", "micro-empty")
-    .text("The cooling path could not be computed");
+  const empty = square.append("text").attr("class", "micro-empty").text(COOLING_FAILED);
   const key = svg.append("g").attr("class", "micro-key").attr("aria-hidden", "true");
   let own: MicroGeometry = { side: 0, margin: { top: 0, right: 0, bottom: 0, left: 0 } };
   let cells: { X0: number; family: Family } | null = null;
   const cellsFor = (X0: number) => {
     if (cells?.X0 !== X0) cells = { X0, family: cellsOf(X0) };
     return cells.family;
+  };
+  // The layouts made for each path's ledger, by T and side, so that a redraw of the same state
+  // (a resize back, the figure export's redraw) lays nothing out again.
+  const layouts = new WeakMap<Ledger, Map<string, Micro>>();
+  const layoutFor = (
+    l: Ledger,
+    at: readonly ConstituentAt[],
+    X0: number,
+    T: number,
+    side: number,
+  ) => {
+    let made = layouts.get(l);
+    if (!made) layouts.set(l, (made = new Map()));
+    const key = `${T} ${side}`;
+    let micro = made.get(key);
+    if (!micro) {
+      micro = layoutMicro(l, at, X0, side, cellsFor(X0));
+      if (made.size >= LAYOUTS_KEPT) made.delete(made.keys().next().value!);
+      made.set(key, micro);
+    }
+    return micro;
   };
   // A unique prefix for the lamellae's patterns, should the page hold more than one panel.
   const prefix = uniqueId("micro");
@@ -714,26 +763,24 @@ export function createMicrostructure(box: HTMLElement, store: Store): MicroHandl
       .attr("display", cooling ? "none" : null)
       .attr("x", side / 2)
       .attr("y", side / 2);
-    pieces.selectAll("*").remove();
-    defs.selectAll("*").remove();
-    key.selectAll("*").remove();
     let items: KeyItem[] = [];
+    let paint: Paint = { paths: [], patterns: [] };
     if (cooling) {
       const at = constituentsAt(cooling.ledger, state.cut);
       const rules = state.diagram.naming;
-      const micro = layoutMicro(cooling.ledger, at, cooling.X0, side, cellsFor(cooling.X0));
-      const tints = tintsOf(cooling.ledger, rules);
-      drawPieces(pieces, defs, micro, tints, side, prefix);
+      const micro = layoutFor(cooling.ledger, at, cooling.X0, state.cut, side);
+      paint = paintOf(micro, tintsOf(cooling.ledger, rules), side, prefix);
       items = keyOf(cooling.ledger, at, rules);
-      drawKey(key, items, side, margin);
     }
+    drawPieces(pieces, defs, paint);
+    drawKey(key, items, side, margin);
     const height = margin.top + side + (items.length ? KEY_GAP + items.length * KEY_LINE : 0);
     svg.attr("width", margin.left + side + margin.right).attr("height", height + margin.bottom);
     svg.attr(
       "aria-label",
       cooling
         ? `Microstructure at ${formatTemperature(state.cut)}: ${items.map(keyLine).join(", ")}`
-        : "Microstructure: the cooling path could not be computed",
+        : `Microstructure: ${COOLING_FAILED.toLowerCase()}`,
     );
   };
 
@@ -755,31 +802,50 @@ export function createMicrostructure(box: HTMLElement, store: Store): MicroHandl
   };
 }
 
-/** Paints the pieces into `group`, with a pattern in `defs` for each colony's angle. */
-function drawPieces(
-  group: Selection<SVGGElement, unknown, null, undefined>,
-  defs: Selection<SVGDefsElement, unknown, null, undefined>,
-  micro: Micro,
-  tints: Map<number, Tint>,
-  side: number,
-  prefix: string,
-): void {
-  micro.pieces.forEach((piece, i) => {
+/** One path of the square: a piece, or a colony's shapes at one angle. */
+interface PiecePath {
+  /** The piece's constituent, with the angle's place for a colony; unique in the drawing. */
+  key: string;
+  liquid: boolean;
+  kind: ConstituentKind;
+  fill: string;
+  d: string;
+}
+
+/** A colony's lamellae at one angle: stripes of the phases' shares of the period. */
+interface Pattern {
+  id: string;
+  period: number;
+  angle: number;
+  stripes: { x: number; width: number; fill: string }[];
+}
+
+/** What the square paints: its paths in order, and the patterns they use. */
+interface Paint {
+  paths: PiecePath[];
+  patterns: Pattern[];
+}
+
+/** The paths and patterns of `micro` on a `side` px square, the patterns' ids from `prefix`. */
+function paintOf(micro: Micro, tints: Map<number, Tint>, side: number, prefix: string): Paint {
+  const paths: PiecePath[] = [];
+  const patterns: Pattern[] = [];
+  const seen = new Map<number, number>();
+  for (const piece of micro.pieces) {
     const tintAt = (p: PiecePhase) => tints.get(p.phase) ?? "alpha";
     const liquid = piece.phases.every((p) => {
       const t = tintAt(p);
       return t === "l1" || t === "l2";
     });
-    const cls = `micro-piece${liquid ? " liquid" : ""}`;
+    // A constituent is one piece, but should one come twice, its keys stay apart.
+    const n = seen.get(piece.constituent) ?? 0;
+    seen.set(piece.constituent, n + 1);
+    const base = `${piece.constituent}${n ? `.${n}` : ""}`;
+    const { kind } = piece;
     if (piece.phases.length === 1) {
-      group
-        .append("path")
-        .attr("class", cls)
-        .attr("data-kind", piece.kind)
-        .attr("fill-rule", "evenodd")
-        .style("fill", colour(tintAt(piece.phases[0]!)))
-        .attr("d", ringPath(piece.region, side));
-      return;
+      const fill = colour(tintAt(piece.phases[0]!));
+      paths.push({ key: base, liquid, kind, fill, d: ringPath(piece.region, side) });
+      continue;
     }
     // Lamellae: one pattern per angle, its stripes the phases' shares of the period.
     const byAngle = new Map<number, number[]>();
@@ -790,38 +856,59 @@ function drawPieces(
     });
     const period = piece.period * side;
     [...byAngle].forEach(([angle, which], j) => {
-      const id = `${prefix}-${i}-${j}`;
-      const pattern = defs
-        .append("pattern")
-        .attr("id", id)
-        .attr("patternUnits", "userSpaceOnUse")
-        .attr("width", period)
-        .attr("height", period)
-        .attr("patternTransform", `rotate(${f((angle * 180) / Math.PI)})`);
+      const id = `${prefix}-${base}-${j}`;
       let x = 0;
-      for (const p of piece.phases) {
-        const w = p.share * period;
-        pattern
-          .append("rect")
-          .attr("x", f(x))
-          .attr("y", 0)
-          .attr("width", f(w))
-          .attr("height", period)
-          .style("fill", colour(tintAt(p)));
-        x += w;
-      }
-      group
-        .append("path")
-        .attr("class", cls)
-        .attr("data-kind", piece.kind)
-        .attr("fill-rule", "evenodd")
-        .style("fill", `url(#${id})`)
-        .attr("d", ringPath(piece.region, side, which));
+      const stripes = piece.phases.map((p) => {
+        const stripe = { x, width: p.share * period, fill: colour(tintAt(p)) };
+        x += stripe.width;
+        return stripe;
+      });
+      patterns.push({ id, period, angle, stripes });
+      const d = ringPath(piece.region, side, which);
+      paths.push({ key: `${base}-${j}`, liquid, kind, fill: `url(#${id})`, d });
     });
-  });
+  }
+  return { paths, patterns };
 }
 
-/** Draws the key under the square: a swatch and a line per item. */
+/** Paints `paint` into `group`, its patterns in `defs`, each joined by its key. */
+function drawPieces(
+  group: Selection<SVGGElement, unknown, null, undefined>,
+  defs: Selection<SVGDefsElement, unknown, null, undefined>,
+  { paths, patterns }: Paint,
+): void {
+  defs
+    .selectAll<SVGPatternElement, Pattern>("pattern")
+    .data(patterns, (p) => p.id)
+    .join((enter) => enter.append("pattern").attr("patternUnits", "userSpaceOnUse"))
+    .attr("id", (p) => p.id)
+    .attr("width", (p) => p.period)
+    .attr("height", (p) => p.period)
+    .attr("patternTransform", (p) => `rotate(${f((p.angle * 180) / Math.PI)})`)
+    .each(function (p) {
+      select(this)
+        .selectAll("rect")
+        .data(p.stripes)
+        .join("rect")
+        .attr("x", (r) => f(r.x))
+        .attr("y", 0)
+        .attr("width", (r) => f(r.width))
+        .attr("height", p.period)
+        .style("fill", (r) => r.fill);
+    });
+  group
+    .selectAll<SVGPathElement, PiecePath>("path")
+    .data(paths, (p) => p.key)
+    .join((enter) => enter.append("path").attr("fill-rule", "evenodd"))
+    .attr("class", (p) => `micro-piece${p.liquid ? " liquid" : ""}`)
+    .attr("data-kind", (p) => p.kind)
+    .style("fill", (p) => p.fill)
+    .attr("d", (p) => p.d)
+    // In the order they are painted.
+    .order();
+}
+
+/** Draws the key under the square: a swatch and a line per item, each row joined by its text. */
 function drawKey(
   key: Selection<SVGGElement, unknown, null, undefined>,
   items: readonly KeyItem[],
@@ -829,33 +916,38 @@ function drawKey(
   margin: MicroGeometry["margin"],
 ): void {
   key.attr("transform", `translate(${margin.left},${margin.top + side + KEY_GAP})`);
-  items.forEach((item, k) => {
-    const y = k * KEY_LINE;
-    const row = key
-      .append("g")
-      .attr("class", "micro-key-item")
-      .attr("transform", `translate(0,${y})`);
-    const sw = item.tints.length;
-    item.tints.forEach((t, j) => {
+  key
+    .selectAll<SVGGElement, KeyItem>("g.micro-key-item")
+    .data(items, keyLine)
+    .join((enter) => {
+      const row = enter.append("g").attr("class", "micro-key-item");
       row
         .append("rect")
-        .attr("class", "micro-swatch")
-        .attr("x", (j * SWATCH) / sw)
+        .attr("class", "micro-swatch-frame")
+        .attr("y", 2)
+        .attr("width", SWATCH)
+        .attr("height", SWATCH);
+      row
+        .append("text")
+        .attr("x", SWATCH + 6)
+        .attr("y", SWATCH + 1);
+      return row;
+    })
+    .attr("transform", (_, k) => `translate(0,${k * KEY_LINE})`)
+    .each(function (item) {
+      const row = select(this);
+      const sw = item.tints.length;
+      // The swatch's stripes under its frame.
+      row
+        .selectAll<SVGRectElement, Tint>("rect.micro-swatch")
+        .data(item.tints)
+        .join((enter) => enter.insert("rect", ".micro-swatch-frame").attr("class", "micro-swatch"))
+        .attr("x", (_, j) => (j * SWATCH) / sw)
         .attr("y", 2)
         .attr("width", SWATCH / sw)
         .attr("height", SWATCH)
-        .style("fill", colour(t));
-    });
-    row
-      .append("rect")
-      .attr("class", "micro-swatch-frame")
-      .attr("y", 2)
-      .attr("width", SWATCH)
-      .attr("height", SWATCH);
-    row
-      .append("text")
-      .attr("x", SWATCH + 6)
-      .attr("y", SWATCH + 1)
-      .text(keyLine(item));
-  });
+        .style("fill", (t) => colour(t));
+      row.select("text").text(keyLine(item));
+    })
+    .order();
 }

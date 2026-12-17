@@ -4,17 +4,26 @@
 // - *wide*, where both panels fit beside the diagram at its plot width: the curve right of the
 //   diagram, on its T axis and plot height, then the microstructure, a square as tall as the
 //   plot; the side column moves below the slider row. With the slice panel gone the diagram then
-//   grows, up to WIDE_MAX, until the three fill the row or its plot area the window's height;
+//   grows, up to --plots-max, until the three fill the row or its plot area the window's height;
 // - *split*, narrower: both under the diagram, in the slice panel's place, the square (at most
 //   half the width) ending where the diagram's plot area does and the curve, on a T axis of its
 //   own, as tall, filling the rest;
 // - *stacked*, where that box would be under 320 px wide: the curve, then the microstructure,
 //   both as wide as the diagram's plot area.
 
-import { createCoolingCurve, type CurveGeometry, type CurveHandle } from "./coolingCurve";
-import { MARGIN, plotHeight, plotWidth, SLICE_MARGIN, WIDE_MAX } from "./geometry";
-import { createMicrostructure, type MicroGeometry, type MicroHandle } from "./microstructure";
-import { plotsProbes } from "./plotsProbe";
+import { createCoolingCurve, type CurveGeometry } from "./coolingCurve";
+import {
+  MARGIN,
+  plotHeight,
+  plotWidth,
+  SLICE_MARGIN,
+  WIDE_GAP,
+  WIDE_MAX,
+  widestBox,
+} from "./geometry";
+import { createMicrostructure, type MicroGeometry } from "./microstructure";
+import type { PanelHandle } from "./panel";
+import { attachModeLayout } from "./modeLayout";
 import type { Store } from "./state";
 
 export type CoolingLayout = "wide" | "split" | "stacked";
@@ -30,14 +39,14 @@ export interface CoolingSizes {
 
 /** The narrowest box that holds the two panels side by side, CSS px. */
 export const SPLIT_MIN = 320;
-/** The gap between the diagram's SVG and the panels beside it, CSS px. */
-const WIDE_GAP = 8;
+/** The slider row under the diagram in the wide layout, which the room probe leaves out, CSS px. */
+const COOLING_ROW = 52;
 /** The curve's margins beside the diagram: its T axis is the diagram's, so no numbers. */
-const WIDE_CURVE = { top: MARGIN.top, right: 16, bottom: MARGIN.bottom, left: 12 } as const;
+export const WIDE_CURVE = { top: MARGIN.top, right: 16, bottom: MARGIN.bottom, left: 12 } as const;
 /** The curve's margins under the diagram, on a T axis of its own, as the slice panel's left. */
 const OWN_CURVE = { top: SLICE_MARGIN.top, right: 16, bottom: 28, left: MARGIN.left } as const;
 /** The square's margins beside the curve. */
-const MICRO_SIDE = { top: MARGIN.top, right: 8, bottom: 8, left: 8 } as const;
+export const MICRO_SIDE = { top: MARGIN.top, right: 8, bottom: 8, left: 8 } as const;
 
 /** The row width the wide layout takes with the diagram `box` px wide. */
 function wideWidth(box: number): number {
@@ -57,33 +66,29 @@ function wideWidth(box: number): number {
 /**
  * The layout for a row `rowWidth` px wide whose plots would be `plotsWidth` px wide alone
  * (`--plots-width`, styles/layout.css), and the panels' geometry in it. `heightRoom` is the
- * tallest plot area that keeps the diagram and the slider row in the window (`.plots-probe.room`).
+ * tallest plot area that keeps the diagram and the slider row in the window, and `wideMax` the
+ * widest the diagram goes (`--plots-max`).
  */
 export function coolingSizes(
   rowWidth: number,
   plotsWidth: number,
   heightRoom = Infinity,
+  wideMax = WIDE_MAX,
 ): CoolingSizes {
   const box = Math.floor(Math.min(plotsWidth, rowWidth));
   const width = plotWidth(box);
   const height = plotHeight(width);
   if (rowWidth >= wideWidth(box)) {
-    // The widest diagram, never narrower than `box`, whose row fits and plot area is not taller
-    // than the room (or than at `box`, if that is taller already); wideWidth grows with it.
+    // The widest diagram whose row fits and plot area is not taller than the room (or than at
+    // `box`, if that is taller already); wideWidth grows with it.
     const tallest = Math.max(heightRoom, height);
     const fits = (w: number) => wideWidth(w) <= rowWidth && plotHeight(plotWidth(w)) <= tallest;
-    let lo = box;
-    let hi = Math.max(box, WIDE_MAX);
-    while (lo < hi) {
-      const mid = Math.ceil((lo + hi) / 2);
-      if (fits(mid)) lo = mid;
-      else hi = mid - 1;
-    }
-    const grown = plotWidth(lo);
+    const grownBox = widestBox(box, fits, wideMax);
+    const grown = plotWidth(grownBox);
     const side = plotHeight(grown);
     return {
       layout: "wide",
-      box: lo,
+      box: grownBox,
       curve: { width: Math.round(grown / 2), height: side, margin: WIDE_CURVE, ownAxis: false },
       micro: { side, margin: MICRO_SIDE },
     };
@@ -128,8 +133,8 @@ export function coolingSizes(
 
 /** The two panels, for a figure export. */
 export interface CoolingPanels {
-  curve: CurveHandle;
-  micro: MicroHandle;
+  curve: PanelHandle<CurveGeometry>;
+  micro: PanelHandle<MicroGeometry>;
 }
 
 /** The slider row and the side column it moves to (coolingControls.ts). */
@@ -161,39 +166,27 @@ export function createCoolingPanels(
   plots.append(box);
   const curve = createCoolingCurve(curveBox, store);
   const micro = createMicrostructure(microBox, store);
-  const { probe, room } = plotsProbes(row);
-
-  let last = "";
-  const update = () => {
-    if (store.state.mode !== "cool") {
+  attachModeLayout(row, store, "cool", {
+    sizes: (room) =>
+      coolingSizes(room.row, room.plots, Math.max(0, room.height - COOLING_ROW), room.max),
+    apply: (sizes) => {
+      row.dataset.cooling = sizes.layout;
+      row.style.setProperty("--cool-plots-width", `${sizes.box}px`);
+      if (sizes.layout === "wide") {
+        if (slider.row.parentElement !== plots) plots.append(slider.row);
+      } else if (slider.column.firstElementChild !== slider.row) {
+        slider.column.prepend(slider.row);
+      }
+      return { curve: sizes.curve, micro: sizes.micro };
+    },
+    resize: (geometry) => {
+      curve.resize(geometry.curve);
+      micro.resize(geometry.micro);
+    },
+    clear: () => {
       delete row.dataset.cooling;
       row.style.removeProperty("--cool-plots-width");
-      last = "";
-      return;
-    }
-    const sizes = coolingSizes(
-      row.clientWidth,
-      probe.getBoundingClientRect().width,
-      room.getBoundingClientRect().height,
-    );
-    row.dataset.cooling = sizes.layout;
-    row.style.setProperty("--cool-plots-width", `${sizes.box}px`);
-    if (sizes.layout === "wide") {
-      if (slider.row.parentElement !== plots) plots.append(slider.row);
-    } else if (slider.column.firstElementChild !== slider.row) {
-      slider.column.prepend(slider.row);
-    }
-    const key = JSON.stringify(sizes);
-    if (key === last) return;
-    last = key;
-    curve.resize(sizes.curve);
-    micro.resize(sizes.micro);
-  };
-  const observer = new ResizeObserver(update);
-  observer.observe(row);
-  observer.observe(probe);
-  observer.observe(room);
-  store.watch(["mode"], update);
-  update();
+    },
+  });
   return { curve, micro };
 }

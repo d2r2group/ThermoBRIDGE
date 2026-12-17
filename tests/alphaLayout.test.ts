@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { alphaSizes, wideBox } from "../src/ui/alphaLayout";
+import { coolingSizes } from "../src/ui/coolingLayout";
+import { WIDE_MAX, widestBox } from "../src/ui/geometry";
 
 describe("alphaSizes", () => {
   it("sizes the box beside the diagram as tall as it, its empty column as given", () => {
@@ -21,5 +23,24 @@ describe("alphaSizes", () => {
     expect(alphaSizes(1500, 781)).toEqual({ wide: true, box: 827, free: 210 });
     expect(alphaSizes(1500, 781, 359).box).toBe(781);
     expect(alphaSizes(2400, 781).box).toBe(888);
+  });
+});
+
+describe("widestBox", () => {
+  it("finds the widest width that fits, from the box up to the cap", () => {
+    expect(widestBox(100, (w) => w <= 500)).toBe(500);
+    expect(widestBox(100, () => true)).toBe(WIDE_MAX);
+    expect(widestBox(100, () => true, 300)).toBe(300);
+  });
+
+  it("never goes below the box, even where the box itself does not fit", () => {
+    expect(widestBox(600, (w) => w <= 500)).toBe(600);
+    expect(widestBox(1000, () => true)).toBe(1000);
+  });
+
+  it("lets both modes grow the diagram to the measured --plots-max (B25 h)", () => {
+    // At a 20 px root font 55.5rem is 1110 px.
+    expect(alphaSizes(2400, 781, Infinity, 1110).box).toBe(1110);
+    expect(coolingSizes(2400, 601, Infinity, 1110).box).toBe(1110);
   });
 });

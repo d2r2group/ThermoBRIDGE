@@ -8,7 +8,7 @@ import { binodal, type Field, type TieField } from "../src/physics/hull";
 import { preset } from "../src/physics/presets";
 import { fieldsAt } from "../src/physics/cut";
 import { mixtureG } from "../src/physics/slice";
-import { x0AfterKey } from "../src/ui/diagram/leverLayer";
+import { x0AfterKey } from "../src/ui/cutDrag";
 import { leverArms, leverOf, leverRows, leverSentence, percents } from "../src/ui/leverText";
 import { Store } from "../src/ui/state";
 import {

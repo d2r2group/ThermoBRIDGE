@@ -14,7 +14,8 @@
 // With the lever rule on, a dotted line at X₀ down to the mixture's g on the envelope, with a
 // marker there.
 
-import { area, axisLeft, axisTop, line, scaleLinear, select, type Selection } from "d3";
+import { MODE_INFO } from "./modes";
+import { area, axisTop, line, scaleLinear, select, type Selection } from "d3";
 import { invariantAt } from "../physics/cut";
 import { nameField } from "../physics/fields";
 import { COMPOUND } from "../physics/gibbs";
@@ -52,14 +53,14 @@ import {
   MARKER_R,
   measureText,
   SLICE_MARGIN,
-  TICK_SPACING,
   xOf,
   xTicks,
   type PlotSize,
 } from "./geometry";
 import { leverOf } from "./leverText";
 import { joinGuides, joinMarkers } from "./marks";
-import { attachPanel, fitSvg, placeYLabel } from "./panel";
+import { drawYAxis, placeYLabel } from "./axes";
+import { attachPanel, fitSvg } from "./panel";
 import {
   CHECKER_CELL,
   DIAMOND_KINDS,
@@ -295,12 +296,9 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
       domain = clearBelow(domain, s.min, share);
     }
     y = scaleLinear().domain(domain).range([size.height, 0]);
-    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`).call(
-      fixedOffset(axisLeft(y), exporting)
-        .ticks(Math.max(2, Math.floor(size.height / TICK_SPACING)))
-        .tickSizeOuter(0),
-    );
-    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN);
+    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`);
+    drawYAxis(yAxis.node()!, y, size.height, { exporting, labels: "d3", minTicks: 2 });
+    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN, "plots");
     const px = (p: SlicePoint) => xOf(p.X, size);
     const py = (p: SlicePoint) => y(p.g);
     const path = line<SlicePoint>(px, py);
@@ -492,7 +490,7 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
   // `labelsWait` reads the diagram and alphaMoving.
   const SLICE: (keyof State)[] = ["mode", "atCut", "metastableAtCut", "params", "showFieldLabels"];
   store.watch([...SLICE, "diagram", "alphaMoving", "X0", "showLever"], (state, prev) => {
-    if (size.width === 0 || state.mode !== "dg") return;
+    if (size.width === 0 || !MODE_INFO[state.mode].hasSlice) return;
     if (changed(state, prev, SLICE) || labelsWait(state) !== labelsWait(prev)) drawSlice(state);
     else if (changed(state, prev, ["X0", "showLever"])) drawLever(state);
   });

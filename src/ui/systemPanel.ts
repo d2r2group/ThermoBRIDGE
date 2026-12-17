@@ -6,6 +6,7 @@
 // share.ts and opening a link in link.ts. In the α mode (§9 phase 16) the panel shows the α mode's
 // system, with every control but Export disabled.
 
+import { MODE_INFO } from "./modes";
 import type { ValidityIssue } from "../physics/validity";
 import { formatEnthalpy } from "./format";
 import type { Components, State, Store } from "./state";
@@ -301,16 +302,17 @@ export function createSystemPanel(container: HTMLElement, store: Store): SystemP
    * In the α mode, disables every control of the form but Export, which writes the current
    * system. `fill` sets the controls' own disabled states again afterwards.
    */
-  const lock = (alpha: boolean) => {
+  const lock = (locked: boolean) => {
     for (const control of form.elements) {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLButtonElement)) continue;
-      if (!control.classList.contains("export")) control.disabled = alpha;
+      if (!control.classList.contains("export")) control.disabled = locked;
     }
   };
   const refill = (state: Readonly<State>) => {
-    lock(state.mode === "alpha");
+    const { ownSystem } = MODE_INFO[state.mode];
+    lock(ownSystem);
     fill(state);
-    if (state.mode === "alpha") lock(true);
+    if (ownSystem) lock(true);
   };
 
   refill(store.state);

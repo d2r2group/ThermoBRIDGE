@@ -372,6 +372,19 @@ test.describe("on a wide screen", () => {
   });
 });
 
+test.describe("on a wider screen at a 20 px root font", () => {
+  test.use({ viewport: { width: 2400, height: 1080 } });
+
+  test("the diagram beside the box grows to --plots-max, 55.5rem (B25 h)", async ({ page }) => {
+    await openAlpha(page);
+    await page.addStyleTag({ content: "html { font-size: 20px; }" });
+    await expect(page.locator(".layout")).toHaveAttribute("data-alpha", "wide");
+    await expect
+      .poll(async () => (await diagram(page).locator("svg").first().boundingBox())!.width)
+      .toBe(55.5 * 20);
+  });
+});
+
 test.describe("on a screen a little narrower", () => {
   test.use({ viewport: { width: 1460, height: 900 } });
 

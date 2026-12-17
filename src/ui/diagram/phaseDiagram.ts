@@ -6,7 +6,8 @@
 // (leverLayer.ts), the cooling mode's path (pathLayer.ts) and the α mode's caption
 // (alphaCaption.ts).
 
-import { axisBottom, axisLeft, scaleLinear, select } from "d3";
+import { MODE_INFO } from "../modes";
+import { axisBottom, scaleLinear, select } from "d3";
 import { AXIS_LABELS, setAxisLabel } from "../axisLabels";
 import {
   CUT_KNOB_R,
@@ -14,13 +15,13 @@ import {
   frameTopRight,
   LEVER_KNOB_R,
   MARGIN,
-  TICK_SPACING,
   X_LABEL_INSET,
   xOf,
   xTicks,
   type PlotSize,
 } from "../geometry";
-import { attachPanel, fitSvg, placeYLabel } from "../panel";
+import { drawYAxis, placeYLabel } from "../axes";
+import { attachPanel, fitSvg } from "../panel";
 import { RESIZE_MS, throttle } from "../schedule";
 import { changed, labelsWait, type State, type Store } from "../state";
 import { onResolutionChange } from "../dom";
@@ -46,11 +47,6 @@ export interface PlotHandle {
 }
 
 /** The diagram's name in each mode. */
-const DIAGRAM_LABELS: Record<State["mode"], string> = {
-  dg: "T-X phase diagram with a horizontal cut",
-  alpha: "T-X phase diagram",
-  cool: "T-X phase diagram with a cooling path",
-};
 
 /** Builds the diagram inside `container` and keeps it in sync with `store`. */
 export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHandle {
@@ -161,13 +157,9 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
     const ticks = fixedOffset(axisBottom(x), exporting)
       .tickValues(xTicks(size.width))
       .tickSizeOuter(0);
-    xAxis.call(mode === "dg" ? ticks.tickFormat(() => "") : ticks);
-    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`).call(
-      fixedOffset(axisLeft(y), exporting)
-        .ticks(Math.floor(size.height / TICK_SPACING))
-        .tickFormat((v) => String(v))
-        .tickSizeOuter(0),
-    );
+    xAxis.call(MODE_INFO[mode].hasSlice ? ticks.tickFormat(() => "") : ticks);
+    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`);
+    drawYAxis(yAxis.node()!, y, size.height, { exporting, labels: "plain" });
     const labelY = MARGIN.top + size.height + MARGIN.bottom - X_LABEL_INSET;
     xLabel.attr("x", MARGIN.left + size.width / 2).attr("y", labelY);
     setAxisLabel(xLabel.node() as SVGTextElement, AXIS_LABELS.X);
@@ -178,7 +170,7 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
       .attr("y", labelY)
       .text(components.B);
     setAxisLabel(yLabel.node() as SVGTextElement, AXIS_LABELS.T);
-    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN);
+    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN, "plots");
     values.attr("transform", `translate(${MARGIN.left},${MARGIN.top + size.height})`);
   };
 
@@ -208,7 +200,7 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
   const drawAll = (state: Readonly<State> = store.state, at?: PlotSize) => {
     size = at ?? observed;
     exporting = at !== undefined;
-    svg.attr("aria-label", DIAGRAM_LABELS[state.mode]);
+    svg.attr("aria-label", MODE_INFO[state.mode].diagramLabel);
     fitSvg(svgNode, size, MARGIN);
     frame.attr("d", frameTopRight(size));
     if (!exporting) fields.paint(state, size);

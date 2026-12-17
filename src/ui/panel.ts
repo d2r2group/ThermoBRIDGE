@@ -1,11 +1,11 @@
 // Copied from pTerrain's ui/panel.ts.
 //
-// What the phase diagram and the slice panel share: the metastable toggle's class, the plot size
-// that follows the container, the SVG sized to the plot area and its margins, and the Y-axis
-// label beside the tick labels.
+// What the plots share: the metastable toggle's class and the plot size that follows the container
+// (the phase diagram and the slice panel), the SVG sized to the plot area and its margins, and the
+// cooling mode's panel handle and failure text. The Y axes are in axes.ts.
 
 import { plotHeight, plotWidth, type PlotSize } from "./geometry";
-import type { Store } from "./state";
+import type { State, Store } from "./state";
 
 /**
  * Keeps `container` in sync with the metastable toggle and its plot size with its width. The
@@ -44,45 +44,17 @@ export function fitSvg(
   svg.setAttribute("height", String(size.height + margin.top + margin.bottom));
 }
 
-/** The space between the Y-axis label and the widest tick label, in CSS px. */
-const Y_LABEL_GAP = 4;
-
-/** Each plot's Y-axis label, with its axis and where to centre it, as last placed. */
-const yLabels = new Map<
-  SVGTextElement,
-  { yAxis: SVGGElement; height: number; margin: { top: number; left: number } }
->();
-
 /**
- * Puts the rotated Y-axis `label` halfway down a plot area `height` px tall, and both plots'
- * labels on one vertical line, Y_LABEL_GAP px left of the widest tick label of either axis. Each
- * plot calls it after redrawing `yAxis`, so the line follows both plots' ticks. d3 ends each tick
- * label 9 px left of the axis: a 6 px tick and 3 px of padding. With the widest tick labels the
- * axis labels reach past the SVG's left edge, into the page's padding.
+ * A panel that the cooling mode's layout sizes (coolingLayout.ts): the cooling curve and the
+ * microstructure, each with its own geometry `G`.
  */
-export function placeYLabel(
-  label: SVGTextElement,
-  yAxis: SVGGElement,
-  height: number,
-  margin: { top: number; left: number },
-): void {
-  yLabels.set(label, { yAxis, height, margin });
-  const entries = [...yLabels];
-  const widest = Math.max(
-    0,
-    ...entries.flatMap(([, { yAxis }]) =>
-      [...yAxis.querySelectorAll<SVGTextElement>(".tick text")].map((t) => t.getBBox().width),
-    ),
-  );
-  // Before the rotation, a label's bottom edge is the side that faces the tick labels.
-  const reach = Math.max(
-    ...entries.map(([el]) => {
-      const { y, height: h } = el.getBBox();
-      return y + h;
-    }),
-  );
-  for (const [el, { height, margin }] of entries) {
-    const x = margin.left - 9 - widest - Y_LABEL_GAP - reach;
-    el.setAttribute("transform", `translate(${x},${margin.top + height / 2}) rotate(-90)`);
-  }
+export interface PanelHandle<G> {
+  svg: SVGSVGElement;
+  /** Sets the panel's geometry and draws it. */
+  resize(geometry: G): void;
+  /** Draws `state`, at `geometry` (a figure export's) or the panel's own. */
+  draw(state: Readonly<State>, geometry?: G): void;
 }
+
+/** What the cooling mode's panels say where the path of X₀ could not be computed. */
+export const COOLING_FAILED = "The cooling path could not be computed";

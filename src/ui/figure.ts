@@ -8,12 +8,15 @@
 // screen's raster. Everything that touches the page runs in one synchronous task, so no frame
 // shows the light theme, the other mode, another cut or the export's size.
 
+import { MODE_INFO, type Mode } from "./modes";
 import { axisBottom, scaleLinear, select } from "d3";
 import { bands } from "../physics/boundaries";
 import { fieldAreas } from "../physics/fieldAreas";
 import type { Params } from "../physics/gibbs";
-import type { CoolingPanels } from "./coolingLayout";
+import type { CurveGeometry } from "./coolingCurve";
+import { MICRO_SIDE, WIDE_CURVE, type CoolingPanels } from "./coolingLayout";
 import { fieldPaths } from "./fieldPaths";
+import type { MicroGeometry } from "./microstructure";
 import type { PlotHandle } from "./diagram/phaseDiagram";
 import { frameTopRight, MARGIN, SLICE_MARGIN, xTicks, type PlotSize } from "./geometry";
 import { pngSide, withPhys } from "./png";
@@ -233,6 +236,79 @@ function fitTo(svg: SVGSVGElement, box: DOMRect): void {
   svg.removeAttribute("style");
 }
 
+/** A clone placed in a figure: at (x, y), with its padded box (`paddedBox`) measured in the page. */
+interface Placed {
+  svg: SVGSVGElement;
+  x: number;
+  y: number;
+  box: DOMRect;
+}
+
+/** One SVG of the clones `pieces`, each at its place, sized to what they show together. */
+function assemble(pieces: readonly Placed[]): SVGSVGElement {
+  const whole = document.createElementNS(SVG_NS, "svg");
+  let box: DOMRect | null = null;
+  for (const { svg, x, y, box: b } of pieces) {
+    box = union(box, new DOMRect(x + b.x, y + b.y, b.width, b.height));
+    svg.removeAttribute("style");
+    svg.setAttribute("x", String(x));
+    svg.setAttribute("y", String(y));
+    svg.setAttribute("overflow", "visible");
+    whole.append(svg);
+  }
+  standAlone(whole, box!);
+  return whole;
+}
+
+/** Sizes an image to `box` (`fitTo`) and gives it the page's font, for a file of its own. */
+function standAlone(svg: SVGSVGElement, box: DOMRect): void {
+  fitTo(svg, box);
+  svg.setAttribute("style", `font-family:${FONT}`);
+}
+
+/**
+ * Runs `run` with the page as a figure export draws it: in the light theme and showing `mode`'s
+ * parts (`#app[data-mode]`), the clones `run` leaves in `pieces` removed afterwards; then puts
+ * the theme and the mode back and calls `redraw`, after the theme, so that the bitmap is painted in
+ * the page's colours.
+ */
+function withExportPage<T>(
+  app: HTMLElement,
+  mode: Mode,
+  run: (pieces: SVGSVGElement[]) => T,
+  redraw: () => void,
+): T {
+  const html = document.documentElement;
+  const theme = html.getAttribute("data-theme");
+  const was = app.dataset.mode;
+  const pieces: SVGSVGElement[] = [];
+  try {
+    if (was !== mode) app.dataset.mode = mode;
+    html.removeAttribute("data-theme");
+    return run(pieces);
+  } finally {
+    for (const p of pieces) if (p.isConnected) p.remove();
+    if (theme === null) html.removeAttribute("data-theme");
+    else html.setAttribute("data-theme", theme);
+    if (was === undefined) delete app.dataset.mode;
+    else app.dataset.mode = was;
+    redraw();
+  }
+}
+
+/**
+ * The diagram's field paths at `size` for the views of a figure, which share one system and so
+ * its fields, from the scan the lines come from.
+ */
+function viewFields(
+  views: readonly Readonly<State>[],
+  current: Readonly<State>,
+  size: PlotSize,
+): FieldPaths {
+  const { scan } = (views[0] ?? current).diagram;
+  return fieldPaths(fieldAreas(bands(scan.params, scan.window, scan)), scan.window, size);
+}
+
 /** The prefix of the field patterns' ids in an image. */
 const FIELD_PATTERN = "field";
 
@@ -345,29 +421,12 @@ function capture(
 
   // The boxes are measured while the clones are in the page.
   const boxes = new Map([fullDiagram, fullSlice, lone, loneSlice].map((p) => [p, paddedBox(p)]));
-  const whole = document.createElementNS(SVG_NS, "svg");
-  const dBox = boxes.get(fullDiagram)!;
-  const sBox = boxes.get(fullSlice)!;
-  const top = Math.min(dBox.y, offset + sBox.y);
-  const left = Math.min(dBox.x, sBox.x);
-  const bottom = Math.max(dBox.bottom, offset + sBox.bottom);
-  const right = Math.max(dBox.right, sBox.right);
-  for (const [piece, y] of [
-    [fullDiagram, 0],
-    [fullSlice, offset],
-  ] as const) {
-    piece.removeAttribute("style");
-    piece.setAttribute("x", "0");
-    piece.setAttribute("y", String(y));
-    piece.setAttribute("overflow", "visible");
-    whole.append(piece);
-  }
-  fitTo(whole, new DOMRect(left, top, right - left, bottom - top));
-  whole.setAttribute("style", `font-family:${FONT}`);
-  fitTo(lone, boxes.get(lone)!);
-  lone.setAttribute("style", `font-family:${FONT}`);
-  fitTo(loneSlice, boxes.get(loneSlice)!);
-  loneSlice.setAttribute("style", `font-family:${FONT}`);
+  const whole = assemble([
+    { svg: fullDiagram, x: 0, y: 0, box: boxes.get(fullDiagram)! },
+    { svg: fullSlice, x: 0, y: offset, box: boxes.get(fullSlice)! },
+  ]);
+  standAlone(lone, boxes.get(lone)!);
+  standAlone(loneSlice, boxes.get(loneSlice)!);
   return [
     { suffix: "", svg: whole },
     { suffix: "-diagram", svg: lone },
@@ -388,52 +447,46 @@ export function buildFigures(
   size: PlotSize,
 ): FigureImage[][] {
   const { app, diagram, slice } = plots;
-  const html = document.documentElement;
-  const theme = html.getAttribute("data-theme");
-  // The α and cooling modes hide the slice panel (styles/layout.css), which the export shows.
-  const other = current.mode !== "dg";
-  const sliceWas = slice.drawn();
-  const pieces: SVGSVGElement[] = [];
-  try {
-    if (other) app.dataset.mode = "dg";
-    html.removeAttribute("data-theme");
-    // The two plots are stacked with no gap (main.ts), so the slice panel starts under the
-    // diagram's SVG, computed rather than read from the page.
-    const offset = MARGIN.top + size.height + MARGIN.bottom;
-    // The views share one system, so they share its fields, from the scan the lines come from.
-    const { scan } = (views[0] ?? current).diagram;
-    const fields = fieldPaths(fieldAreas(bands(scan.params, scan.window, scan)), scan.window, size);
-    return views.map((view) => {
-      diagram.draw(view, size);
-      slice.draw(view, size);
-      return capture(plots, size, offset, fields, pieces);
-    });
-  } finally {
-    for (const p of pieces) if (p.isConnected) p.remove();
-    if (theme === null) html.removeAttribute("data-theme");
-    else html.setAttribute("data-theme", theme);
-    if (other) app.dataset.mode = current.mode;
-    // After the theme is back, so that the bitmap is painted in the page's colours.
-    // The α and cooling modes leave their hidden slice panel as it last drew it; the Δg^M mode
-    // shows `current`.
-    diagram.draw(current);
-    slice.draw(other ? sliceWas : current);
-  }
+  // The α and cooling modes hide the slice panel (styles/layout.css), which the export shows;
+  // they leave it as it last drew it, and the Δg^M mode shows `current`.
+  const sliceWas = MODE_INFO[current.mode].hasSlice ? current : slice.drawn();
+  return withExportPage(
+    app,
+    "dg",
+    (pieces) => {
+      // The two plots are stacked with no gap (main.ts), so the slice panel starts under the
+      // diagram's SVG, computed rather than read from the page.
+      const offset = MARGIN.top + size.height + MARGIN.bottom;
+      const fields = viewFields(views, current, size);
+      return views.map((view) => {
+        diagram.draw(view, size);
+        slice.draw(view, size);
+        return capture(plots, size, offset, fields, pieces);
+      });
+    },
+    () => {
+      diagram.draw(current);
+      slice.draw(sliceWas);
+    },
+  );
 }
 
-/** The cooling curve's geometry in an export: as tall as the diagram and half as wide. */
-function exportCurve(size: PlotSize) {
+/**
+ * The cooling curve's geometry in an export: as tall as the diagram and half as wide, as beside
+ * it on the page (coolingLayout.ts), but on a T axis of its own.
+ */
+function exportCurve(size: PlotSize): CurveGeometry {
   return {
     width: Math.round(size.width / 2),
     height: size.height,
-    margin: { top: MARGIN.top, right: 16, bottom: MARGIN.bottom, left: MARGIN.left },
+    margin: { ...WIDE_CURVE, left: MARGIN.left },
     ownAxis: true,
   };
 }
 
 /** The microstructure's geometry in an export: a square as tall as the diagram's plot. */
-function exportMicro(size: PlotSize) {
-  return { side: size.height, margin: { top: MARGIN.top, right: 8, bottom: 8, left: 8 } };
+function exportMicro(size: PlotSize): MicroGeometry {
+  return { side: size.height, margin: MICRO_SIDE };
 }
 
 /**
@@ -456,25 +509,15 @@ function captureCooling(
   const together = live.map((svg, k) => clone(svg, k === 0));
   const alone = live.map((svg, k) => clone(svg, k === 0));
   const boxes = new Map([...together, ...alone].map((p) => [p, paddedBox(p)]));
-  const whole = document.createElementNS(SVG_NS, "svg");
   let x = 0;
-  let box: DOMRect | null = null;
-  for (const [k, piece] of together.entries()) {
-    const b = boxes.get(piece)!;
-    box = union(box, new DOMRect(x + b.x, b.y, b.width, b.height));
-    piece.removeAttribute("style");
-    piece.setAttribute("x", String(x));
-    piece.setAttribute("y", "0");
-    piece.setAttribute("overflow", "visible");
-    whole.append(piece);
-    x += Number(live[k]!.getAttribute("width"));
-  }
-  fitTo(whole, box!);
-  whole.setAttribute("style", `font-family:${FONT}`);
-  for (const piece of alone) {
-    fitTo(piece, boxes.get(piece)!);
-    piece.setAttribute("style", `font-family:${FONT}`);
-  }
+  const whole = assemble(
+    together.map((svg, k) => {
+      const placed = { svg, x, y: 0, box: boxes.get(svg)! };
+      x += Number(live[k]!.getAttribute("width"));
+      return placed;
+    }),
+  );
+  for (const piece of alone) standAlone(piece, boxes.get(piece)!);
   const [diagram, curve, micro] = alone as [SVGSVGElement, SVGSVGElement, SVGSVGElement];
   return [
     { suffix: "", svg: whole },
@@ -495,28 +538,25 @@ export function buildCoolingFigures(
   current: Readonly<State>,
   size: PlotSize,
 ): FigureImage[][] {
-  const { diagram, cooling } = plots;
-  const html = document.documentElement;
-  const theme = html.getAttribute("data-theme");
-  const pieces: SVGSVGElement[] = [];
-  try {
-    html.removeAttribute("data-theme");
-    const { scan } = (views[0] ?? current).diagram;
-    const fields = fieldPaths(fieldAreas(bands(scan.params, scan.window, scan)), scan.window, size);
-    return views.map((view) => {
-      diagram.draw(view, size);
-      cooling.curve.draw(view, exportCurve(size));
-      cooling.micro.draw(view, exportMicro(size));
-      return captureCooling(plots, fields, pieces);
-    });
-  } finally {
-    for (const p of pieces) if (p.isConnected) p.remove();
-    if (theme === null) html.removeAttribute("data-theme");
-    else html.setAttribute("data-theme", theme);
-    diagram.draw(current);
-    cooling.curve.draw(current);
-    cooling.micro.draw(current);
-  }
+  const { app, diagram, cooling } = plots;
+  return withExportPage(
+    app,
+    "cool",
+    (pieces) => {
+      const fields = viewFields(views, current, size);
+      return views.map((view) => {
+        diagram.draw(view, size);
+        cooling.curve.draw(view, exportCurve(size));
+        cooling.micro.draw(view, exportMicro(size));
+        return captureCooling(plots, fields, pieces);
+      });
+    },
+    () => {
+      diagram.draw(current);
+      cooling.curve.draw(current);
+      cooling.micro.draw(current);
+    },
+  );
 }
 
 /** A comment's text: XML comments may not hold `--`. */

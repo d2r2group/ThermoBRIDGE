@@ -6,6 +6,7 @@
 // and metastable tie lines along the cut, and in the cooling mode the cooling path of X₀ with its
 // ledger and cooling curve. Adapted from pTerrain's ui/state.ts.
 
+import type { Mode } from "./modes";
 import { boundaries, type Boundary } from "../physics/boundaries";
 import { ledger, type Ledger } from "../physics/constituents";
 import { fieldsAt } from "../physics/cut";
@@ -59,7 +60,7 @@ export interface Diagram {
  * the α mode moves through the systems on an α_s–α_l pad, and the cooling mode follows one
  * composition X₀ down in T.
  */
-export type Mode = "dg" | "alpha" | "cool";
+export type { Mode };
 
 /**
  * The cooling mode's path of X₀ through the diagram (plan §9 phases 22–23), with its ledger of

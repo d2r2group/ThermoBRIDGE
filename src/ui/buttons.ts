@@ -3,7 +3,6 @@
 // not use.
 
 import { icon } from "./icons";
-import type { Mode } from "./state";
 
 /** Gives `button` an icon and a text label; the label alone names it, the icon is hidden. */
 export function setLabel(button: HTMLButtonElement, body: string, text: string): void {
@@ -19,23 +18,16 @@ export function report(err: unknown): void {
 }
 
 /**
- * The tooltip of a control that the α mode greys out (plan §9 phase 16), on an element around it:
- * a disabled control gets no pointer events, so its own `title` does not show in every browser.
- */
-export const NOT_IN_ALPHA = "Not used in the α mode";
-
-/**
- * Greys out `control` in each mode that `greyed` holds, with that mode's tooltip on `wrapper`, and
- * gives it `title` in the others (plan §9 phases 16 and 23).
+ * Greys out `control` where the mode gives a reason `why`, with that tooltip on `wrapper` (a
+ * disabled control gets no pointer events, so its own `title` does not show in every browser), and
+ * gives it `title` otherwise (plan §9 phases 16 and 23, modes.ts `greyed`).
  */
 export function greyIn(
   control: HTMLButtonElement | HTMLSelectElement,
   wrapper: HTMLElement,
   title: string,
-  greyed: Partial<Record<Mode, string>>,
-  mode: Mode,
+  why: string | undefined,
 ): void {
-  const why = greyed[mode];
   control.disabled = why !== undefined;
   control.title = why === undefined ? title : "";
   wrapper.title = why ?? "";

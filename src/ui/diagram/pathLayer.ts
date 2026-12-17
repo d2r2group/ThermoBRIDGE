@@ -9,13 +9,11 @@
 
 import { tickStep } from "d3";
 import type { PlotWindow } from "../../physics/plotWindow";
-import { attachAxisDrag } from "../axisDrag";
-import { snapCut } from "../cutDrag";
+import { attachTDrag, attachX0Drag } from "../cutDrag";
 import { formatTemperature } from "../format";
-import { CUT_KNOB_R, CUT_MAGNET_PX, HIT_BAND, TAt, xOf, yOf, type PlotSize } from "../geometry";
+import { CUT_KNOB_R, HIT_BAND, xOf, yOf, type PlotSize } from "../geometry";
 import { HANDLE_GRIP } from "../icons";
 import type { Layer } from "../marks";
-import { x0AfterKey } from "./leverLayer";
 import type { State, Store } from "../state";
 
 /** The X₀ triangle's height and half its base, CSS px: its tip on the X axis, pointing up. */
@@ -97,35 +95,20 @@ export function createPathLayer(
     .attr("class", "x0-handle-mark")
     .attr("d", `M0,0L${X0_MARK.half},${X0_MARK.height}H${-X0_MARK.half}Z`);
 
-  attachAxisDrag({
+  attachTDrag(
     svg,
-    targets: [hit.node() as SVGLineElement, knob.node() as SVGGElement],
-    focus: knob.node() as SVGGElement,
-    axis: "y",
-    toValue: (y) => TAt(y, store.state.window, size()),
-    value: () => store.state.cut,
-    keyStep: (key, T) => coolingAfterKey(key, T, store.state.window),
-    onChange: (T) => store.setCut(T),
-    snap: (T) =>
-      snapCut(
-        T,
-        (store.state.cooling?.path.events ?? []).map((e) => e.T),
-        store.state.window,
-        size(),
-        CUT_MAGNET_PX,
-      ),
-    draggingClass: "path-dragging",
-  });
-  attachAxisDrag({
-    svg,
-    targets: [x0Handle.node() as SVGGElement],
-    focus: x0Handle.node() as SVGGElement,
-    axis: "x",
-    toValue: (x) => x / size().width,
-    value: () => store.state.X0,
-    keyStep: x0AfterKey,
-    onChange: (X) => store.setX0(X),
-    draggingClass: "x0-dragging",
+    [hit.node() as SVGLineElement, knob.node() as SVGGElement],
+    knob.node() as SVGGElement,
+    store,
+    size,
+    {
+      snapTs: () => (store.state.cooling?.path.events ?? []).map((e) => e.T),
+      keyStep: coolingAfterKey,
+      cls: "path-dragging",
+    },
+  );
+  attachX0Drag(svg, x0Handle.node() as SVGGElement, store, size, {
+    cls: "x0-dragging",
     onDrag: (dragging) => store.setX0Moving(dragging),
   });
 

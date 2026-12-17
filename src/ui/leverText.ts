@@ -1,6 +1,7 @@
 // The lever rule as text (plan §4 items 4 and 7): the lever at the cut for a state, the side
 // column's rows, the screen-reader line and the arm labels on the diagram. No DOM here.
 
+import { MODE_INFO } from "./modes";
 import { lever, type Lever } from "../physics/lever";
 import { formatComposition, pct } from "./format";
 import type { State } from "./state";
@@ -9,8 +10,10 @@ import type { State } from "./state";
  * Whether the lever rule is drawn: while the Lever toggle is on in the Δg^M mode, and always in the
  * cooling mode (plan §9 phase 23), never in the α mode.
  */
-export const leverShown = (state: Readonly<State>) =>
-  state.mode === "cool" || (state.mode === "dg" && state.showLever);
+export const leverShown = (state: Readonly<State>) => {
+  const { lever } = MODE_INFO[state.mode];
+  return lever === "always" || (lever === "toggle" && state.showLever);
+};
 
 /** The lever rule at the cut for this state. */
 export function leverOf(state: Readonly<State>): Lever {

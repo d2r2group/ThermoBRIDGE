@@ -172,11 +172,12 @@
 }
 
 /* What the α mode (plan §9 phase 16) does not use: the cut with its handle, guide lines, markers
-   and bold values, the lever rule, the cut's slider and number field, and the slice panel, whose
-   box stays, so that the diagram does not move. */
+   and bold values, the cut's slider and number field, the lever readout, and the slice panel,
+   whose box stays, so that the diagram does not move. The lever rule on the diagram is hidden by
+   leverLayer.ts, which draws it only where modes.ts says. */
 #app[data-mode="alpha"] .phase-diagram :is(.cut, .cut-handle-layer, .guides, .markers),
-#app[data-mode="alpha"] .phase-diagram :is(.bold-values, .lever, .lever-knob-layer),
-#app[data-mode="alpha"] .cut-input {
+#app[data-mode="alpha"] .phase-diagram .bold-values,
+#app[data-mode="alpha"] :is(.cut-input, .lever-readout) {
   display: none;
 }
 
@@ -204,11 +205,12 @@
   display: none;
 }
 
-/* The plots' width alone (--plots-width), which coolingLayout.ts and alphaLayout.ts measure to
-   choose the layout (plotsProbe.ts), and the tallest plot area the cooling mode's wide diagram may
-   take, as a height of its own: the window less 72 px above the plots, the diagram's 56 px of
-   margins, the slider row's 52 px and 16 px below (the α mode, without the row, adds its 52 px).
-   Each probe is empty in the other direction, so that neither scrolls the page. */
+/* The plots' width alone (--plots-width), which the α and cooling modes measure to choose their
+   layout (plotsProbe.ts, modeLayout.ts); the tallest plot area their wide diagram may take, as a
+   height of its own: the window less 72 px above the plots, the diagram's 56 px of margins and
+   16 px below (the cooling mode takes its slider row's 52 px off it, coolingLayout.ts); and the
+   widest the plots go (--plots-max). Each probe is empty in the other direction, so that none
+   scrolls the page. */
 .plots-probe {
   position: absolute;
   width: var(--plots-width);
@@ -220,7 +222,11 @@
 .plots-probe.room {
   top: 0;
   width: 0;
-  height: max(0px, var(--plots-window) - var(--plots-chrome) - 14px);
+  height: max(0px, var(--plots-window) - var(--plots-chrome) + 38px);
+}
+
+.plots-probe.max {
+  width: var(--plots-max);
 }
 
 /* The cooling mode's panels (§9 phase 24, coolingLayout.ts): side by side under the diagram, in

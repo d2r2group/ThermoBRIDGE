@@ -5,7 +5,7 @@
 // The cooling mode (plan §9 phase 23) always draws the tie line, its arms and that line, at the
 // cooling point; its knob and guide are hidden there (styles/layout.css).
 
-import { attachAxisDrag } from "../axisDrag";
+import { attachX0Drag } from "../cutDrag";
 import { appendSvgName, setSvgName } from "../compoundText";
 import { HIT_BAND, LEVER_KNOB_R, MARGIN, measureText, xOf, yOf, type PlotSize } from "../geometry";
 import { leverArms, leverOf, leverRows, leverShown, type LeverArm } from "../leverText";
@@ -66,50 +66,6 @@ function setSummary(el: SVGTextElement, state: Readonly<State>): void {
 }
 
 /**
- * X₀ after pressing `key` on the knob, or null for a key that does not move it: arrows step it by
- * 0.01, Page Up/Down by 0.1, Home/End go to 0 and 1. The store clamps the result into [0, 1].
- */
-export function x0AfterKey(key: string, X0: number): number | null {
-  const step: Record<string, number> = {
-    ArrowRight: 0.01,
-    ArrowUp: 0.01,
-    ArrowLeft: -0.01,
-    ArrowDown: -0.01,
-    PageUp: 0.1,
-    PageDown: -0.1,
-  };
-  if (key === "Home") return 0;
-  if (key === "End") return 1;
-  if (!Object.hasOwn(step, key)) return null;
-  // Rounded, so that steps from 0.5 land on 0.51 rather than 0.51000000000000001.
-  return Math.round((X0 + step[key]!) * 1e6) / 1e6;
-}
-
-/**
- * Lets the knob be dragged along the cut inside `svg` and stepped from the keyboard, on the cut's
- * own drag (`attachAxisDrag`), with the offset in X. `svg` has the class `lever-dragging` during a
- * drag.
- */
-function attachLeverDrag(
-  svg: SVGSVGElement,
-  knob: SVGGElement,
-  store: Store,
-  size: () => PlotSize,
-): void {
-  attachAxisDrag({
-    svg,
-    targets: [knob],
-    focus: knob,
-    axis: "x",
-    toValue: (x) => x / size().width,
-    value: () => store.state.X0,
-    keyStep: x0AfterKey,
-    onChange: (X) => store.setX0(X),
-    draggingClass: "lever-dragging",
-  });
-}
-
-/**
  * Builds the lever rule in `group` and its knob in `knobLayer`, over the cut's handle so that the
  * knob takes the pointer first, and lets the knob be dragged in `svg`; returns its drawer.
  */
@@ -145,7 +101,8 @@ export function createLeverLayer(
     .attr("class", "lever-knob-target")
     .attr("r", HIT_BAND / 2);
   knob.append("circle").attr("class", "lever-knob-dot").attr("r", LEVER_KNOB_R);
-  attachLeverDrag(svg, knob.node() as SVGGElement, store, size);
+  // Dragged along the cut, with the class `lever-dragging`.
+  attachX0Drag(svg, knob.node() as SVGGElement, store, size, { cls: "lever-dragging" });
 
   // The arm labels are pushed apart when they would meet.
   return (state, size) => {

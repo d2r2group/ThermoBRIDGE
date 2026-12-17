@@ -14,54 +14,28 @@ import { EYE, EYE_OFF, icon } from "./icons";
 import { leverOf, leverSentence, leverShown } from "./leverText";
 import { invariantText } from "./logo";
 import { labelsWait, type State, type Store } from "./state";
-import { uniqueId } from "./dom";
+import { MODE_INFO } from "./modes";
+import { createValueInput } from "./valueInput";
 
 /** The slider and number field that set T*. */
 export function createCutInput(container: HTMLElement, store: Store): void {
   const root = document.createElement("div");
   root.className = "cut-input";
-  const label = document.createElement("label");
-  const symbol = document.createElement("i");
-  symbol.textContent = "T";
-  label.append(symbol, "* (K)");
-  const range = document.createElement("input");
-  range.type = "range";
-  range.step = "any";
-  range.id = uniqueId("cut-range");
-  range.setAttribute("aria-label", "Cut temperature T* (K)");
-  label.htmlFor = range.id;
-  const number = document.createElement("input");
-  number.type = "number";
-  number.className = "field-input";
-  number.step = "any";
-  number.inputMode = "decimal";
-  number.setAttribute("aria-label", "Cut temperature T* (K), typed value");
-  root.append(label, range, number);
   container.append(root);
-
-  range.addEventListener("input", () => store.setCut(range.valueAsNumber));
-  // A value that is not a number leaves the cut where it was and shows it again; one outside the
-  // window shows where it was clamped to. Otherwise the field keeps what was typed.
-  number.addEventListener("change", () => {
-    const raw = number.value;
-    const typed = number.valueAsNumber;
-    store.setCut(typed);
-    const { cut } = store.state;
-    number.value = cut === typed ? raw : cut.toFixed(1);
+  const input = createValueInput(root, {
+    label: "<i>T</i>* (K)",
+    ariaLabel: "Cut temperature T* (K)",
+    idPrefix: "cut-range",
+    min: () => store.state.window.Tmin,
+    max: () => store.state.window.Tmax,
+    rangeStep: "any",
+    numberStep: "any",
+    format: (T) => T.toFixed(1),
+    spoken: formatTemperature,
+    read: () => store.state.cut,
+    apply: (T) => store.setCut(T),
   });
-
-  const sync = () => {
-    const { window, cut } = store.state;
-    range.min = String(window.Tmin);
-    range.max = String(window.Tmax);
-    range.value = String(cut);
-    range.setAttribute("aria-valuetext", formatTemperature(cut));
-    number.min = String(window.Tmin);
-    number.max = String(window.Tmax);
-    if (document.activeElement !== number) number.value = cut.toFixed(1);
-  };
-  sync();
-  store.watch(["window", "cut"], sync);
+  store.watch(["window", "cut"], input.sync);
 }
 
 /** The readout's heading: where the cut is, and that the positions are mole fractions of B. */
@@ -210,15 +184,15 @@ export function createReadout(container: HTMLElement, store: Store): void {
 
   const syncInvariants = () => {
     const state = store.state;
-    if (state.mode === "dg") invariants.textContent = "";
+    if (!MODE_INFO[state.mode].readout.invariants) invariants.textContent = "";
     else if (!labelsWait(state)) invariants.textContent = invariantsReadout(state);
   };
 
   const sync = () => {
     const state = store.state;
-    const alpha = state.mode === "alpha";
-    heading.hidden = alpha;
-    list.hidden = alpha;
+    const noFields = !MODE_INFO[state.mode].readout.fields;
+    heading.hidden = noFields;
+    list.hidden = noFields;
     heading.textContent = readoutHeading(state);
     list.replaceChildren(
       ...readoutRows(state).map((row) => {

@@ -6,13 +6,12 @@ import { describe, expect, it } from "vitest";
 import { timeAt } from "../src/physics/enthalpy";
 import { compoundPreset, preset } from "../src/physics/presets";
 import { alphaSystem } from "../src/ui/alphaPoint";
-import { greyIn, NOT_IN_ALPHA } from "../src/ui/buttons";
+import { greyIn } from "../src/ui/buttons";
 import { arrestText, curveMarks, drawnCurve } from "../src/ui/coolingCurve";
 import { coolingAfterKey } from "../src/ui/diagram/pathLayer";
 import { leverShown } from "../src/ui/leverText";
-import { TIE_ALWAYS_SHOWN } from "../src/ui/leverControls";
 import { coolingSnapTitle, pathEventText } from "../src/ui/logo";
-import { MODES } from "../src/ui/modeToggle";
+import { MODE_INFO, MODES, NOT_IN_ALPHA } from "../src/ui/modes";
 import { DEFAULT_X0, nextPathEvent, Store, type State } from "../src/ui/state";
 import { appliedSystem, parseLink, toLink } from "../src/ui/systemFile";
 
@@ -340,7 +339,6 @@ describe("Lever and the System menu greyed out by mode", () => {
   /** A stand-in for a button and its box; greyIn sets only these properties. */
   const fake = () => ({ disabled: false, title: "" }) as unknown as HTMLButtonElement;
   it("greys Lever in the α and cooling modes, each with its own tooltip", () => {
-    const greyed = { alpha: NOT_IN_ALPHA, cool: TIE_ALWAYS_SHOWN };
     const expected = [
       ["dg", false, "Lever's title", ""],
       ["alpha", true, "", NOT_IN_ALPHA],
@@ -348,7 +346,7 @@ describe("Lever and the System menu greyed out by mode", () => {
     ] as const;
     for (const [mode, disabled, title, boxTitle] of expected) {
       const [button, box] = [fake(), fake() as unknown as HTMLElement];
-      greyIn(button, box, "Lever's title", greyed, mode);
+      greyIn(button, box, "Lever's title", MODE_INFO[mode].greyed.lever);
       expect([button.disabled, button.title, box.title], mode).toEqual([disabled, title, boxTitle]);
     }
   });
@@ -403,5 +401,29 @@ describe("the cooling mode's link (plan §9 phase 23)", () => {
     for (const [fragment, problem] of cases) {
       expect(parseLink(fragment), fragment).toEqual({ ok: false, problem });
     }
+  });
+});
+
+describe("MODE_INFO (plan §13.2 CR5)", () => {
+  it("draws the slice panel and offers the Lever toggle in the Δg^M mode only", () => {
+    expect(MODES.map(({ mode, hasSlice, lever }) => [mode, hasSlice, lever])).toEqual([
+      ["dg", true, "toggle"],
+      ["alpha", false, "never"],
+      ["cool", false, "always"],
+    ]);
+  });
+
+  it("locks the Parameters form and greys the System menu in the α mode only", () => {
+    expect(MODES.filter((m) => m.ownSystem).map((m) => m.mode)).toEqual(["alpha"]);
+    expect(MODES.map((m) => m.greyed.system ?? null)).toEqual([null, NOT_IN_ALPHA, null]);
+  });
+
+  it("names the diagram and lists the readout's parts by mode", () => {
+    expect(MODE_INFO.cool.diagramLabel).toBe("T-X phase diagram with a cooling path");
+    expect(MODES.map((m) => m.readout)).toEqual([
+      { fields: true, invariants: false },
+      { fields: false, invariants: true },
+      { fields: true, invariants: true },
+    ]);
   });
 });

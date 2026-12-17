@@ -2,11 +2,11 @@
 // - *wide*, where the row holds the box beside the diagram at the diagram's plot width: right of
 //   the diagram and as tall as it, the slice panel gone and the side column below. The box's
 //   empty column narrows first, the fields' units going, before the box moves under the diagram;
-//   once they fit, the diagram grows, up to WIDE_MAX, until the two fill the row or its plot area
-//   the window's height;
+//   once they fit, the diagram grows, up to --plots-max, until the two fill the row or its plot
+//   area the window's height;
 // - *under*, otherwise: over the slice panel's box, under the diagram.
 
-import { MARGIN, plotHeight, plotWidth, WIDE_MAX } from "./geometry";
+import { MARGIN, plotHeight, plotWidth, WIDE_GAP, WIDE_MAX, widestBox } from "./geometry";
 
 /** The gap above the box's top row, under the diagram's X-axis label, CSS px. */
 export const PAD_TOP = 8;
@@ -30,9 +30,6 @@ export const COLUMN_GAP = 12;
 export const FIELDS_UNITS_MIN = 210;
 export const FIELDS_MIN = 36 + 6 + 52;
 export const FIELDS_STACKED_MIN = 56;
-/** The gap between the diagram's SVG and the box beside it, CSS px (styles/layout.css). */
-const WIDE_GAP = 8;
-
 /**
  * The least width of the empty column, CSS px, that holds the compound's three sliders lying flat,
  * each with a label and a 100 px track (alphaPad.ts).
@@ -70,15 +67,17 @@ export interface AlphaSizes {
 
 /**
  * Where the box goes in a row `rowWidth` px wide whose plots would be `plotsWidth` px wide alone
- * (`--plots-width`). `heightRoom` is the tallest plot area that keeps the diagram in the window.
- * Beside the diagram, a narrowing row first narrows the box's empty column, from the fields with
- * their units (FIELDS_UNITS_MIN) to WIDE_FREE_MIN, the units gone; only then does the box move
- * under the diagram. A widening row, once the units fit, grows the diagram instead.
+ * (`--plots-width`). `heightRoom` is the tallest plot area that keeps the diagram in the window,
+ * and `wideMax` the widest the diagram goes (`--plots-max`). Beside the diagram, a narrowing row
+ * first narrows the box's empty column, from the fields with their units (FIELDS_UNITS_MIN) to
+ * WIDE_FREE_MIN, the units gone; only then does the box move under the diagram. A widening row,
+ * once the units fit, grows the diagram instead.
  */
 export function alphaSizes(
   rowWidth: number,
   plotsWidth: number,
   heightRoom = Infinity,
+  wideMax = WIDE_MAX,
 ): AlphaSizes {
   const box = Math.floor(Math.min(plotsWidth, rowWidth));
   if (rowWidth < wideWidth(box, WIDE_FREE_MIN)) return { wide: false, box, free: 0 };
@@ -86,16 +85,9 @@ export function alphaSizes(
   if (rowWidth < wideWidth(box, free)) {
     return { wide: true, box, free: Math.floor(rowWidth - wideWidth(box, 0)) };
   }
-  // The widest diagram, never narrower than `box`, whose row fits and plot area is not taller
-  // than the room (or than at `box`, if that is taller already).
+  // The widest diagram whose row fits and plot area is not taller than the room (or than at
+  // `box`, if that is taller already).
   const tallest = Math.max(heightRoom, plotHeight(plotWidth(box)));
   const fits = (w: number) => wideWidth(w, free) <= rowWidth && plotHeight(plotWidth(w)) <= tallest;
-  let lo = box;
-  let hi = Math.max(box, WIDE_MAX);
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (fits(mid)) lo = mid;
-    else hi = mid - 1;
-  }
-  return { wide: true, box: lo, free };
+  return { wide: true, box: widestBox(box, fits, wideMax), free };
 }

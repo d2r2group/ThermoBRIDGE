@@ -6,7 +6,7 @@
 import { report, setLabel } from "./buttons";
 import { CHECK, SHARE } from "./icons";
 import type { Store } from "./state";
-import { appliedSystem, toLink } from "./systemFile";
+import { shareUrl } from "./link";
 
 /** How long Share reads *Copied*, and the status says so, after copying the link. */
 const COPIED_MS = 2000;
@@ -89,21 +89,11 @@ export function createShare(bar: HTMLElement, store: Store): void {
   // On a phone (a coarse pointer) the share sheet; elsewhere, or without it, the clipboard.
   const share = async () => {
     hideLink();
-    const system = appliedSystem(store.state);
-    const { mode, cut, showLever, X0, alphaLock } = store.state;
-    const tail =
-      mode === "alpha"
-        ? { alpha: { locked: alphaLock } }
-        : mode === "cool"
-          ? { cool: { T: cut, X0 } }
-          : showLever
-            ? { cut, X0 }
-            : { cut };
-    const url = location.href.replace(/#.*$/, "") + toLink(system, tail);
+    const url = shareUrl(store.state);
     const phone = matchMedia("(pointer: coarse)").matches;
     if (phone && typeof navigator.share === "function") {
       try {
-        await navigator.share({ title: system.name, url });
+        await navigator.share({ title: store.state.name, url });
         return;
       } catch (err) {
         // Closing the share sheet is not a failure.

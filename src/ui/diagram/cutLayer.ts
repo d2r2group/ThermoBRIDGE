@@ -8,14 +8,14 @@ import { select } from "d3";
 import { invariantAt } from "../../physics/cut";
 import type { TieEnd } from "../../physics/hull";
 import { touchingXs } from "../../physics/slice";
-import { attachCutDrag } from "../cutDrag";
+import { attachTDrag, cutAfterKey } from "../cutDrag";
 import { formatTemperature, formatX } from "../format";
 import { CUT_KNOB_R, HIT_BAND, MARGIN, measureText, xOf, yOf, type PlotSize } from "../geometry";
 import { HANDLE_GRIP } from "../icons";
 import { joinGuides, joinMarkers, type Layer } from "../marks";
 import type { State, Store } from "../state";
 import { spreadApart } from "../textLayout";
-import { invariantTouches } from "./eventMarkers";
+import { invariantTouches, markedPointsOf } from "./eventMarkers";
 
 /** Least space between two bold X_B values, CSS px. */
 const VALUE_GAP = 6;
@@ -43,7 +43,8 @@ export interface CutLayers {
 
 /**
  * Builds the cut in `layers.cut` and its handle in `layers.handle`, and lets it be dragged in `svg`
- * (`attachCutDrag`); returns its drawer.
+ * (`attachTDrag`), pulled slightly onto the T of an event marker (`markedPointsOf`), with the
+ * class `cut-dragging`; returns its drawer.
  */
 export function createCutLayer(
   layers: CutLayers,
@@ -76,12 +77,17 @@ export function createCutLayer(
   face.append("circle").attr("class", "cut-handle-knob").attr("r", CUT_KNOB_R);
   face.append("path").attr("class", "cut-handle-grip").attr("d", HANDLE_GRIP);
 
-  attachCutDrag(
+  attachTDrag(
     svg,
     [cutHit.node() as SVGLineElement, handle.node() as SVGGElement],
     handle.node() as SVGGElement,
     store,
     size,
+    {
+      snapTs: () => markedPointsOf(store.state.diagram.scan.events).map((e) => e.T),
+      keyStep: cutAfterKey,
+      cls: "cut-dragging",
+    },
   );
 
   return (state, size) => {

@@ -78,17 +78,16 @@ import {
   type PlotSize,
 } from "./geometry";
 import { ALPHA_GRIP } from "./icons";
-import { attachPanel } from "./panel";
-import { plotsProbes } from "./plotsProbe";
+import { attachModeLayout } from "./modeLayout";
 import { perFrame } from "./schedule";
+import { attachPointerDrag } from "./axisDrag";
 import type { Params } from "../physics/gibbs";
 import type { Store } from "./state";
 import { uniqueId } from "./dom";
+import { createValueInput, onHold } from "./valueInput";
 
 /** The pad's ticks, kJ/mol: every 10, the 0 numbered once at the crossing. */
 const TICKS = [-30, -20, -10, 10, 20, 30];
-/** The cooling mode's slider row under the diagram, which the room probe leaves out, CSS px. */
-const COOLING_ROW = 52;
 /** The least pad side that numbers every tick, CSS px; a smaller pad numbers ±30 and 0 only. */
 const ALL_TICK_LABELS = 220;
 /** The radius of a grid preset's open dot, CSS px. */
@@ -229,16 +228,7 @@ function createSlider(
   const moves = perFrame(move);
   range.addEventListener("input", () => moves.push(range.valueAsNumber));
   // Let go anywhere: the pointer may leave the slider before it is released.
-  range.addEventListener("pointerdown", () => {
-    hold(true);
-    const up = () => {
-      hold(false);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  });
+  onHold(range, hold);
   range.addEventListener("change", () => {
     moves.flush();
     release();
@@ -626,34 +616,30 @@ export function createAlphaPad(
       range: [DSF_MIN, DSF_MAX],
     },
   ];
-  /** A field's value at `p`, or null for a compound field without a compound; X_c to 3 places. */
-  const fieldValue = (field: AlphaField, p: AlphaPoint): string | null => {
-    if (field === "alphaS" || field === "alphaL" || field === "TmB") return String(p[field]);
-    if (!p.compound) return null;
-    return field === "Xc" ? p.compound.Xc.toFixed(3) : String(p.compound[field]);
+  /** A field's value at `p`, or null for a compound field without a compound. */
+  const fieldValue = (field: AlphaField, p: AlphaPoint): number | null => {
+    if (field === "alphaS" || field === "alphaL" || field === "TmB") return p[field];
+    return p.compound ? p.compound[field] : null;
   };
+  // Enter or leaving a field applies it; a value that is not a number shows the last again.
   const numbers = FIELDS.map(({ field, html, name, step, range: [min, max] }) => {
-    const row = document.createElement("label");
-    const text = document.createElement("span");
-    text.innerHTML = html;
-    const number = document.createElement("input");
-    number.type = "number";
-    number.className = "field-input";
-    number.name = field;
-    number.step = String(step);
-    number.inputMode = "decimal";
-    number.min = String(min);
-    number.max = String(max);
-    number.setAttribute("aria-label", name);
-    row.append(text, number);
-    inputs.append(row);
-    // Enter or leaving the field applies it; a value that is not a number shows the last again.
-    number.addEventListener("change", () => {
-      const next = typedPoint(field, number.valueAsNumber, point, locked());
-      if (next) go(next, true);
-      number.value = fieldValue(field, point) ?? "";
+    const input = createValueInput(inputs, {
+      label: html,
+      ariaLabel: name,
+      name: field,
+      min,
+      max,
+      rangeStep: null,
+      numberStep: step,
+      // X_c to 3 places.
+      format: field === "Xc" ? (v) => v.toFixed(3) : String,
+      read: () => fieldValue(field, point),
+      apply: (v) => {
+        const next = typedPoint(field, v, point, locked());
+        if (next) go(next, true);
+      },
     });
-    return { field, row, number };
+    return { field, row: input.label, number: input.number, sync: input.sync };
   });
   const cutInput = column.querySelector(".cut-input");
   if (cutInput) cutInput.after(inputs);
@@ -684,10 +670,6 @@ export function createAlphaPad(
   }
 
   // ---- Pointer and keyboard on the pad.
-  const pointerAlphas = (event: PointerEvent, offset?: Alphas) => {
-    const rect = svgNode.getBoundingClientRect();
-    return alphasAt(event.clientX - rect.left, event.clientY - rect.top, side, offset);
-  };
   // A drag (not the keys, which would stick) is pulled slightly onto a grid preset's dot; under
   // the lock, only onto one on the axes. With a compound the dots are hidden, and pull nothing.
   const dragged = (alphas: Alphas) => {
@@ -696,42 +678,23 @@ export function createAlphaPad(
     const targets = GRID_PRESETS.map((q) => q.params).filter((q) => !locked() || onAxes(q));
     return snapAlphas(p, targets, side, PRESET_MAGNET_PX);
   };
-  const moves = perFrame((alphas: Alphas) => goAlphas(dragged(alphas), false));
-  let held: { pointerId: number; offset: Alphas | undefined } | null = null;
-
-  svgNode.addEventListener("pointerdown", (event) => {
-    // The primary button only: a right-click opens the context menu instead (B23).
-    if (held || side === 0 || event.button !== 0) return;
+  attachPointerDrag<Alphas, Alphas>({
+    svg: svgNode,
+    targets: [svgNode],
+    focus: knob.node()!,
     // Grabbed off-centre, the knob keeps its offset; pressed elsewhere, it jumps to the pointer.
-    const onKnob = knob.node()!.contains(event.target as Node);
-    const rect = svgNode.getBoundingClientRect();
-    const offset = onKnob
-      ? grabOffset(point, event.clientX - rect.left, event.clientY - rect.top, side)
-      : undefined;
-    held = { pointerId: event.pointerId, offset };
-    svgNode.setPointerCapture(event.pointerId);
-    svgNode.classList.add("alpha-dragging");
-    hold(true);
-    event.preventDefault();
-    knob.node()!.focus({ preventScroll: true });
-    if (!onKnob) moves.push(pointerAlphas(event, offset));
+    grab: (x, y, target) =>
+      knob.node()!.contains(target as Node) ? grabOffset(point, x, y, side) : null,
+    valueAt: (x, y, offset) => alphasAt(x, y, side, offset ?? undefined),
+    snap: dragged,
+    onChange: (alphas) => goAlphas(alphas, false),
+    draggingClass: "alpha-dragging",
+    onDrag: (dragging) => {
+      hold(dragging);
+      if (!dragging) getDrag().release();
+    },
+    enabled: () => side !== 0,
   });
-  svgNode.addEventListener("pointermove", (event) => {
-    if (event.pointerId === held?.pointerId) moves.push(pointerAlphas(event, held.offset));
-  });
-  const onEnd = (event: PointerEvent) => {
-    if (event.pointerId !== held?.pointerId) return;
-    // A release is where the pointer was let go; a cancel keeps the last move.
-    if (event.type === "pointerup") moves.push(pointerAlphas(event, held.offset));
-    moves.flush();
-    held = null;
-    svgNode.classList.remove("alpha-dragging");
-    hold(false);
-    getDrag().release();
-  };
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
-    svgNode.addEventListener(type, onEnd);
-  }
   knob.node()!.addEventListener("keydown", (event) => {
     const next = alphasAfterKey(event.key, event.shiftKey, point, locked());
     if (!next) return;
@@ -769,10 +732,9 @@ export function createAlphaPad(
       dsf.show(c.dsf, signed(c.dsf), `${signed(c.dsf)} J/(mol·K)`);
     }
     placeFields(fieldsInBox());
-    for (const { field, row, number } of numbers) {
-      const v = fieldValue(field, point);
-      row.hidden = v === null;
-      if (v !== null && document.activeElement !== number) number.value = v;
+    for (const { field, row, sync } of numbers) {
+      row.hidden = fieldValue(field, point) === null;
+      sync();
     }
   }
 
@@ -850,35 +812,29 @@ export function createAlphaPad(
   // the diagram, which styles/layout.css lays out by, and the diagram's width as
   // `--alpha-plots-width`.
   const row = plots.parentElement ?? plots;
-  const { probe, room } = plotsProbes(row);
-  let last = "";
-  const relayout = () => {
-    // Without the cooling mode's slider row under the diagram (52 px), the room is that taller.
-    const sizes =
-      store.state.mode === "alpha" && row !== plots
-        ? alphaSizes(
-            row.clientWidth,
-            probe.getBoundingClientRect().width,
-            room.getBoundingClientRect().height + COOLING_ROW,
-          )
-        : null;
-    if (sizes?.wide) {
-      row.dataset.alpha = "wide";
-      row.style.setProperty("--alpha-plots-width", `${sizes.box}px`);
-    } else {
+  attachModeLayout(row, store, "alpha", {
+    sizes: (room) => alphaSizes(room.row, room.plots, room.height, room.max),
+    apply: (sizes) => {
+      if (sizes.wide) {
+        row.dataset.alpha = "wide";
+        row.style.setProperty("--alpha-plots-width", `${sizes.box}px`);
+      } else {
+        delete row.dataset.alpha;
+        row.style.removeProperty("--alpha-plots-width");
+      }
+      if (plots.clientWidth === 0) return null;
+      const width = plotWidth(sizes.wide ? sizes.box : plots.clientWidth);
+      return {
+        size: { width, height: plotHeight(width) },
+        wideFree: sizes.wide ? sizes.free : null,
+      };
+    },
+    resize: ({ size, wideFree }) => resize(size, wideFree),
+    clear: () => {
       delete row.dataset.alpha;
       row.style.removeProperty("--alpha-plots-width");
-    }
-    const width = plotWidth(sizes?.wide ? sizes.box : plots.clientWidth);
-    const size = { width, height: plotHeight(width) };
-    const wideFree = sizes?.wide ? sizes.free : null;
-    const key = `${size.width} ${wideFree}`;
-    if (key === last || plots.clientWidth === 0) return;
-    last = key;
-    resize(size, wideFree);
-  };
-  attachPanel(plots, store, relayout);
-  const observer = new ResizeObserver(relayout);
-  for (const el of [row, probe, room]) observer.observe(el);
-  store.watch(["mode"], relayout);
+    },
+    // Under the diagram the pad follows the plots' width.
+    observe: [plots],
+  });
 }

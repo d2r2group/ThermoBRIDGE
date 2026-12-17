@@ -26,24 +26,11 @@ import type { PlotSize } from "./geometry";
 import { DATABASE, DOWNLOAD, PICTURE } from "./icons";
 import { DEFAULT_DPI, DPIS, fittingDpi } from "./png";
 import { stateAtCut, type State, type Store } from "./state";
-import { appliedSystem, fileName, toLink, toSystemFile } from "./systemFile";
+import { shareUrl } from "./link";
+import { appliedSystem, fileName, toSystemFile } from "./systemFile";
 import { download } from "./systemIO";
 import { toTdb } from "./tdb";
 import { zip, type ZipEntry } from "./zip";
-
-/**
- * The share link of `state`, the Δg^M mode's (its system, its cut and, with the lever, X₀) or the
- * cooling mode's (its system and cooling point).
- */
-function linkOf(state: Readonly<State>): string {
-  const tail =
-    state.mode === "cool"
-      ? { cool: { T: state.cut, X0: state.X0 } }
-      : state.showLever
-        ? { cut: state.cut, X0: state.X0 }
-        : { cut: state.cut };
-  return location.href.replace(/#.*$/, "") + toLink(appliedSystem(state), tail);
-}
 
 /** The cuts of a series for `state`: the cooling mode's (`coolingCuts`), else `seriesCuts`'. */
 export function figureCuts(state: Readonly<State>): number[] {
@@ -62,7 +49,7 @@ export function figureCuts(state: Readonly<State>): number[] {
 function exportOf(state: Readonly<State>) {
   const system = appliedSystem(state);
   const base = fileName(system.name).replace(/\.json$/, "");
-  return { system, link: linkOf(state), base, json: toSystemFile(system) };
+  return { system, link: shareUrl(state), base, json: toSystemFile(system) };
 }
 
 /** Downloads `entries` as `<base>.zip`. */
@@ -132,7 +119,7 @@ export async function exportFigure(
     for (const [k, images] of figures.entries()) {
       const at = views[k]!;
       const { suffix, svg } = images[kind]!;
-      addMetadata(svg, system.name, system.params, linkOf(at));
+      addMetadata(svg, system.name, system.params, shareUrl(at));
       // The whole figure, which has no suffix of its own, is "both" in a series, "all" for the
       // cooling mode's three panels.
       const stem = series

@@ -4,12 +4,13 @@
 // to the cooling mode (phase 23) enters that mode at the link's cooling point. A link without
 // either leaves the α mode for the Δg^M mode and otherwise keeps the mode, so that in the cooling
 // mode the new system starts at the window's top. A link whose system does not apply leaves the
-// mode as it was and opens Parameters on the issues (B19, plan §13.1).
+// mode as it was and opens Parameters on the issues (B19, plan §13.1). `shareUrl` writes the link
+// that Share copies and that a figure export records.
 
 import { snapT } from "./cutDrag";
 import { markedPointsOf } from "./diagram/eventMarkers";
-import type { Store } from "./state";
-import { linkTolerance, parseLink } from "./systemFile";
+import type { State, Store } from "./state";
+import { appliedSystem, linkTolerance, parseLink, toLink } from "./systemFile";
 import type { SystemPanel } from "./systemPanel";
 
 /** Imports the fragment's system through `panel` and sets its view, or warns about it. */
@@ -56,4 +57,21 @@ export function openLink(fragment: string, panel: SystemPanel, store: Store): vo
   store.setCut(snapT(view.cut, points, linkTolerance(view.cut)));
   if (view.X0 !== undefined) store.setX0(view.X0);
   store.setShowLever(view.X0 !== undefined);
+}
+
+/**
+ * The link to `state` on this page: its applied system, then the α mode's lock, the cooling
+ * mode's point, or the Δg^M mode's cut and, with the lever rule on, X₀.
+ */
+export function shareUrl(state: Readonly<State>): string {
+  const { mode, cut, showLever, X0, alphaLock } = state;
+  const tail =
+    mode === "alpha"
+      ? { alpha: { locked: alphaLock } }
+      : mode === "cool"
+        ? { cool: { T: cut, X0 } }
+        : showLever
+          ? { cut, X0 }
+          : { cut };
+  return location.href.replace(/#.*$/, "") + toLink(appliedSystem(state), tail);
 }
