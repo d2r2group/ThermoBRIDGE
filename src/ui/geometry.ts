@@ -21,6 +21,12 @@ export const MARGIN = { top: 12, right: 13, bottom: 44, left: 50 } as const;
  */
 export const SLICE_MARGIN = { ...MARGIN, top: 26, bottom: 12 } as const;
 
+/**
+ * The widest the diagram grows with the cooling mode's panels or the α mode's box beside it:
+ * `--plots-max` (55.5rem), CSS px.
+ */
+export const WIDE_MAX = 888;
+
 /** The inner plot area, in CSS px. */
 export interface PlotSize {
   width: number;

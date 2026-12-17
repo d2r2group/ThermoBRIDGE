@@ -102,7 +102,7 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
     ],
   },
   {
-    heading: "Below the diagram, in the α mode",
+    heading: "Below or beside the diagram, in the α mode",
     keys: [
       {
         selector: ".alpha-pad",
@@ -195,7 +195,7 @@ const SECTIONS: readonly { heading: string; keys: readonly Key[] }[] = [
     ],
   },
   {
-    heading: "Beside the plots, or below them on a phone",
+    heading: "Beside or below the plots",
     keys: [
       {
         selector: ".export-row",

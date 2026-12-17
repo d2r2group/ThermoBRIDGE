@@ -613,7 +613,8 @@
   pointer-events: none;
 }
 
-/* The α mode's box (§9 phases 17 and 19), over the slice panel's, from the plot area's left edge:
+/* The α mode's box (§9 phases 17 and 19), over the slice panel's, from the plot area's left edge
+   (or right of the diagram, as tall as it: styles/layout.css, alphaLayout.ts):
    a row with the lock over the pad and *Line Compound* right of it; under it the pad, a square as
    high as the box but for a gap above the row and the row itself; the T_m,B slider right of it,
    as high as the pad; the compound's sliders in the rest. The pad's side, --pad, is set from the

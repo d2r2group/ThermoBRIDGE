@@ -62,8 +62,9 @@ Details has the key.
   **Export figure(s)** then saves the three panels, at T or 1 K below each event on the path.
   **α** switches to the **α mode**, which drops the cut and the slice
   for a pad of $\alpha_\mathrm{s}$ (across) and $\alpha_\mathrm{l}$ (up) and
-  a $T_\mathrm{m,B}$ slider: dragging the knob moves through the systems and
-  redraws the diagram as it goes, anywhere on the pad or, with **Stay on the
+  a $T_\mathrm{m,B}$ slider, right of the diagram where the window is wide enough (the value
+  fields dropping their units before the pad moves back under it): dragging the knob moves
+  through the systems and redraws the diagram as it goes, anywhere on the pad or, with **Stay on the
   axes** ticked, on the axes only. The open dots mark the grid presets, and a
   drag is pulled slightly onto them. Each quadrant's corner gives the signs of
   $\Delta h^{M,\mathrm{L}}$ and $\Delta h^{M,\mathrm{S}}$ (those of

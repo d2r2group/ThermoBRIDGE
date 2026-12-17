@@ -1,4 +1,5 @@
-// The α mode's controls (plan §9 phase 17): in the slice panel's place, the α pad, a square with
+// The α mode's controls (plan §9 phase 17): in the slice panel's place, or right of the diagram
+// where the row holds both (alphaLayout.ts), the α pad, a square with
 // α_s across and α_l up crossing like a plus sign, its quadrants shaded as a checkerboard (the
 // knob's more) with the signs of Δh^{M,L} and Δh^{M,S} in their outer corners, the seven grid
 // presets as open dots, which pull a drag slightly onto them (hidden with a compound), and the
@@ -17,6 +18,19 @@ import { select } from "d3";
 import { PANELS, PRESETS } from "../physics/presets";
 import { createAlphaDrag, type AlphaDrag } from "./alphaDrag";
 import type { AlphaCache } from "./alphaCache";
+import {
+  alphaSizes,
+  COLUMN_GAP,
+  FIELDS_MIN,
+  FIELDS_STACKED_MIN,
+  FIELDS_UNITS_MIN,
+  FLAT_WIDTH_MIN,
+  LOCK_ROW,
+  PAD_BOTTOM,
+  PAD_TOP,
+  TMB_COLUMN,
+  wideBox,
+} from "./alphaLayout";
 import {
   alphasAfterKey,
   alphasAt,
@@ -52,24 +66,27 @@ import {
 } from "./alphaPoint";
 import { AXIS_LABELS, setAxisLabel, type LabelPart } from "./axisLabels";
 import { signed } from "./format";
-import { CUT_KNOB_R, HIT_BAND, MARGIN, PRESET_MAGNET_PX, SLICE_MARGIN } from "./geometry";
+import {
+  CUT_KNOB_R,
+  HIT_BAND,
+  MARGIN,
+  plotHeight,
+  plotWidth,
+  PRESET_MAGNET_PX,
+  SLICE_MARGIN,
+  type PlotSize,
+} from "./geometry";
 import { ALPHA_GRIP } from "./icons";
 import { attachPanel } from "./panel";
+import { plotsProbes } from "./plotsProbe";
 import { perFrame } from "./schedule";
 import type { Params } from "../physics/gibbs";
 import type { Store } from "./state";
 
-/** The gap above the box's top row, under the diagram's X-axis label, CSS px. */
-const PAD_TOP = 8;
-/**
- * The row above the pad for the lock, *Line Compound* and the warning: a touch target's height
- * (§4.2), CSS px.
- */
-const LOCK_ROW = 44;
-/** The gap under the pad, for its −30 tick label, CSS px. */
-const PAD_BOTTOM = 8;
 /** The pad's ticks, kJ/mol: every 10, the 0 numbered once at the crossing. */
 const TICKS = [-30, -20, -10, 10, 20, 30];
+/** The cooling mode's slider row under the diagram, which the room probe leaves out, CSS px. */
+const COOLING_ROW = 52;
 /** The least pad side that numbers every tick, CSS px; a smaller pad numbers ±30 and 0 only. */
 const ALL_TICK_LABELS = 220;
 /** The radius of a grid preset's open dot, CSS px. */
@@ -126,10 +143,6 @@ export const RANGE_DROPPED = "A compound with a range is not used in the α mode
 /** X_c's spoken and shown value: its formula and X_B, "AB₃, X_B = 0.750". */
 export const xcText = (Xc: number) => `${alphaFormula(Xc)}, X_B = ${Xc.toFixed(3)}`;
 
-/** The T_m,B slider's column, its value above the input: as wide as T_m,A's note, CSS px. */
-const TMB_COLUMN = 75;
-/** The gap between the box's columns, CSS px (styles/plots.css `.alpha-box`). */
-const COLUMN_GAP = 12;
 /**
  * The least width of the box's empty column that holds the three compound sliders upright, each
  * 44 px with 2.25 rem for its value, 8 px apart, CSS px; narrower (a phone), they lie flat,
@@ -137,23 +150,14 @@ const COLUMN_GAP = 12;
  */
 const UPRIGHT_MIN = 3 * (44 + 36) + 2 * 8;
 /**
- * The least pad side, and the least width of the empty column, that hold the three flat sliders,
+ * The least pad side, and the least width of the empty column (FLAT_WIDTH_MIN, alphaLayout.ts),
+ * that hold the three flat sliders,
  * 44 px high each, 4 px apart, with a label and a 100 px track, CSS px. Short of either (a window
  * under about 505 px, every phone: the column is 1–108 px wide from 320 to 440 px), the sliders
  * stand upright in the pad's place instead, and a switch in the empty column shows the one or the
  * other.
  */
 const FLAT_MIN = 3 * 44 + 2 * 4;
-const FLAT_WIDTH_MIN = 140;
-/**
- * The least widths of the empty column, CSS px, that hold the α and T_m,B fields without a
- * compound: with their units (a 7 rem name, a 5 rem field), a name each left of its field (a
- * 2.25 rem name, 6 px apart from a 3.25 rem field), and a name over each field; narrower, they
- * stay in the side column (styles/plots.css `.alpha-box-fields`).
- */
-const FIELDS_UNITS_MIN = 210;
-const FIELDS_MIN = 36 + 6 + 52;
-const FIELDS_STACKED_MIN = 56;
 /**
  * The least width of the empty column on a narrow box, CSS px: the switch's 48 px, and the stacked
  * fields' (`FIELDS_STACKED_MIN`), so that neither leaves the box at any width.
@@ -798,13 +802,16 @@ export function createAlphaPad(
     else if (state.alphaLock !== prev.alphaLock) lockBox.checked = state.alphaLock;
   });
 
-  // The pad is as high as the lower plot's box, but for the gap and the lock's row above it and
-  // the gap under it.
-  attachPanel(plots, store, (size) => {
-    const height = SLICE_MARGIN.top + size.height + SLICE_MARGIN.bottom;
+  // Under the diagram, the pad is as high as the lower plot's box, but for the gap and the lock's
+  // row above it and the gap under it; beside it (alphaLayout.ts), as high as the diagram, but for
+  // the same, with an empty column `wideFree` px wide (null under it).
+  const resize = (size: PlotSize, wideFree: number | null) => {
+    const wide = wideFree !== null;
+    const beside = wide ? wideBox(size.width, wideFree) : null;
+    const height = beside?.height ?? SLICE_MARGIN.top + size.height + SLICE_MARGIN.bottom;
     side = height - PAD_TOP - LOCK_ROW - PAD_BOTTOM;
     box.style.height = `${height}px`;
-    let width = size.width + MARGIN.right;
+    let width = beside?.width ?? size.width + MARGIN.right;
     // Upright where the empty column is wide enough; else flat, where it and the pad hold three;
     // else upright in the pad's place, behind the switch (§9 phase 19).
     let free = width - side - TMB_COLUMN - 2 * COLUMN_GAP;
@@ -825,7 +832,7 @@ export function createAlphaPad(
     }
     box.classList.toggle("compound-tight", tight);
     box.style.setProperty("--pad", `${side}px`);
-    box.style.left = `${MARGIN.left - reach}px`;
+    box.style.left = wide ? "" : `${MARGIN.left - reach}px`;
     box.style.width = `${width}px`;
     box.classList.toggle("compound-flat", free < UPRIGHT_MIN && !swap);
     box.classList.toggle("compound-swap", swap);
@@ -838,5 +845,43 @@ export function createAlphaPad(
     box.classList.toggle("fields-stacked", free < FIELDS_MIN);
     drawPad();
     draw();
+  };
+
+  // The row of the plots and the side column gets `data-alpha="wide"` while the box sits beside
+  // the diagram, which styles/layout.css lays out by, and the diagram's width as
+  // `--alpha-plots-width`.
+  const row = plots.parentElement ?? plots;
+  const { probe, room } = plotsProbes(row);
+  let last = "";
+  const relayout = () => {
+    // Without the cooling mode's slider row under the diagram (52 px), the room is that taller.
+    const sizes =
+      store.state.mode === "alpha" && row !== plots
+        ? alphaSizes(
+            row.clientWidth,
+            probe.getBoundingClientRect().width,
+            room.getBoundingClientRect().height + COOLING_ROW,
+          )
+        : null;
+    if (sizes?.wide) {
+      row.dataset.alpha = "wide";
+      row.style.setProperty("--alpha-plots-width", `${sizes.box}px`);
+    } else {
+      delete row.dataset.alpha;
+      row.style.removeProperty("--alpha-plots-width");
+    }
+    const width = plotWidth(sizes?.wide ? sizes.box : plots.clientWidth);
+    const size = { width, height: plotHeight(width) };
+    const wideFree = sizes?.wide ? sizes.free : null;
+    const key = `${size.width} ${wideFree}`;
+    if (key === last || plots.clientWidth === 0) return;
+    last = key;
+    resize(size, wideFree);
+  };
+  attachPanel(plots, store, relayout);
+  const observer = new ResizeObserver(relayout);
+  for (const el of [row, probe, room]) observer.observe(el);
+  store.subscribe((state, prev) => {
+    if (state.mode !== prev.mode) relayout();
   });
 }

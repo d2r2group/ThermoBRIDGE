@@ -12,8 +12,9 @@
 //   both as wide as the diagram's plot area.
 
 import { createCoolingCurve, type CurveGeometry, type CurveHandle } from "./coolingCurve";
-import { MARGIN, plotHeight, plotWidth, SLICE_MARGIN } from "./geometry";
+import { MARGIN, plotHeight, plotWidth, SLICE_MARGIN, WIDE_MAX } from "./geometry";
 import { createMicrostructure, type MicroGeometry, type MicroHandle } from "./microstructure";
+import { plotsProbes } from "./plotsProbe";
 import type { Store } from "./state";
 
 export type CoolingLayout = "wide" | "split" | "stacked";
@@ -37,8 +38,6 @@ const WIDE_CURVE = { top: MARGIN.top, right: 16, bottom: MARGIN.bottom, left: 12
 const OWN_CURVE = { top: SLICE_MARGIN.top, right: 16, bottom: 28, left: MARGIN.left } as const;
 /** The square's margins beside the curve. */
 const MICRO_SIDE = { top: MARGIN.top, right: 8, bottom: 8, left: 8 } as const;
-/** The widest the diagram grows in the wide layout: `--plots-max` (55.5rem), CSS px. */
-const WIDE_MAX = 888;
 
 /** The row width the wide layout takes with the diagram `box` px wide. */
 function wideWidth(box: number): number {
@@ -162,14 +161,7 @@ export function createCoolingPanels(
   plots.append(box);
   const curve = createCoolingCurve(curveBox, store);
   const micro = createMicrostructure(microBox, store);
-  // The plots' width alone, which depends on the window's height as well as its width, and the
-  // room for one plot area's height (styles/layout.css).
-  const probe = document.createElement("div");
-  probe.className = "plots-probe";
-  const room = document.createElement("div");
-  room.className = "plots-probe room";
-  for (const el of [probe, room]) el.setAttribute("aria-hidden", "true");
-  row.append(probe, room);
+  const { probe, room } = plotsProbes(row);
 
   let last = "";
   const update = () => {

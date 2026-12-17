@@ -97,6 +97,36 @@ test("the copies look like the controls, show their state and do nothing", async
   await expect(page.locator("header .lever-toggle")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the export row's copy fills its key, the two buttons side by side", async ({ page }) => {
+  await openButton(page).click();
+  const key = dialog(page).locator(".about-key:has(> .export-row)");
+  const width = (await key.boundingBox())!.width;
+  const buttons = key.locator(".btn");
+  const tdb = (await buttons.nth(0).boundingBox())!;
+  const figure = (await buttons.nth(1).boundingBox())!;
+  expect(tdb.height).toBe(44);
+  expect(figure.height).toBe(44);
+  expect(figure.x).toBeGreaterThanOrEqual(tdb.x + tdb.width);
+  expect(tdb.width + figure.width).toBeGreaterThan(width * 0.9);
+});
+
+test("the Play and Restart copies centre their icon on the label, as on the page", async ({
+  page,
+}) => {
+  await openButton(page).click();
+  for (const sel of [".cooling-play", ".cooling-restart"]) {
+    const [icon, button] = await dialog(page)
+      .locator(`.about-key ${sel}`)
+      .evaluate((el) =>
+        [el.querySelector(".icon")!, el].map((e) => {
+          const r = e.getBoundingClientRect();
+          return r.y + r.height / 2;
+        }),
+      );
+    expect(Math.abs(icon! - button!), sel).toBeLessThan(1);
+  }
+});
+
 test("only its body scrolls, not the dialog around it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await openButton(page).click();

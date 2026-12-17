@@ -323,6 +323,53 @@ test("a position that cannot be computed keeps the diagram, outlines the knob an
   await expect(knob(page)).not.toHaveClass(/failed/);
 });
 
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test("the box sits beside the diagram, as tall as it, and the column goes below", async ({
+    page,
+  }) => {
+    await openAlpha(page);
+    await expect(page.locator(".layout")).toHaveAttribute("data-alpha", "wide");
+    await expect(page.locator(".slice-panel")).toBeHidden();
+    const svg = (await diagram(page).locator("svg").first().boundingBox())!;
+    const box = (await page.locator(".alpha-box").boundingBox())!;
+    expect(box.x).toBe(svg.x + svg.width + 8);
+    expect(box.y).toBe(svg.y);
+    expect(box.height).toBe(svg.height);
+    // Grown to the widest diagram, the pad taller than under it (338 px at this width).
+    expect(svg.width).toBe(888);
+    expect((await pad(page).boundingBox())!.height).toBeGreaterThan(338);
+    const column = (await page.locator(".controls").boundingBox())!;
+    expect(column.y).toBeGreaterThan(svg.y + svg.height);
+    expect(box.x + box.width).toBeLessThanOrEqual(1920);
+    // The values sit in the box, and back in the Δg^M mode the slice panel returns.
+    await expect(page.locator(".alpha-box-fields")).toBeVisible();
+    await page.getByRole("radio", { name: "Delta g M" }).check();
+    await expect(page.locator(".layout")).not.toHaveAttribute("data-alpha", "wide");
+    await expect(page.locator(".slice-panel svg")).toBeVisible();
+  });
+});
+
+test.describe("on a screen a little narrower", () => {
+  test.use({ viewport: { width: 1460, height: 900 } });
+
+  test("the box stays beside the diagram, its fields without their units", async ({ page }) => {
+    await openAlpha(page);
+    await expect(page.locator(".layout")).toHaveAttribute("data-alpha", "wide");
+    const box = page.locator(".alpha-box");
+    await expect(box).not.toHaveClass(/fields-units/);
+    await expect(page.locator(".alpha-box-fields")).toBeVisible();
+    expect((await box.boundingBox())!.x + (await box.boundingBox())!.width).toBeLessThanOrEqual(
+      1460,
+    );
+    // The compound's sliders lie flat in the narrowed column.
+    await page.getByRole("checkbox", { name: /Line Compound/ }).check();
+    await expect(box).toHaveClass(/compound-flat/);
+    await expect(box).not.toHaveClass(/compound-swap/);
+  });
+});
+
 test.describe("on a phone", () => {
   const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"];
   test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent });
