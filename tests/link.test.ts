@@ -280,6 +280,27 @@ describe("openLink", () => {
     }
   });
 
+  it.each(["h", "p1", "c8"] as const)(
+    "%s: a link's X₀ at each invariant's point opens on it, with the same path",
+    (id) => {
+      const store = new Store(preset(id));
+      const { panel } = fakePanel(store);
+      const invariants = store.state.diagram.scan.events.filter((e) => e.points.length === 3);
+      expect(invariants.length).toBeGreaterThan(0);
+      for (const X of invariants.flatMap((e) => e.points.map((p) => p.X))) {
+        if (X <= 0 || X >= 1) continue;
+        store.setX0(X);
+        store.setMode("cool");
+        const events = store.state.cool.path!.path.events.map((e) => e.T);
+        const last = events.at(-1)!;
+        openLink(toLink(ofPreset(id), { cool: { T: last, X0: X } }), panel, store);
+        expect(store.state.X0).toBe(X);
+        expect(store.state.cool.path!.path.events.map((e) => e.T)).toEqual(events);
+        expect(store.state.cut).toBe(last);
+      }
+    },
+  );
+
   it("leaves a cut just outside half the last digit where the link has it", () => {
     const store = new Store(preset("h"));
     const { panel } = fakePanel(store);
@@ -301,6 +322,19 @@ describe("openLink", () => {
     expect(store.state.mode).toBe("alpha");
     expect(failing.log).toEqual([
       "import in dg",
+      "warn: The link's system does not apply; the α mode keeps its system.",
+      "open",
+    ]);
+    // A system that fails its checks never leaves the α mode, so the lock stays ticked.
+    const locked = new Store(preset("h"));
+    locked.setMode("alpha");
+    locked.setAlphaLock(true);
+    const bad = fakePanel(locked);
+    const inverted = ofPreset("h", { name: "Inverted", window: { Tmin: 900, Tmax: 400 } });
+    openLink(toLink(inverted, { cut: 700 }), bad.panel, locked);
+    expect(locked.state.mode).toBe("alpha");
+    expect(locked.state.alpha.lock).toBe(true);
+    expect(bad.log).toEqual([
       "warn: The link's system does not apply; the α mode keeps its system.",
       "open",
     ]);

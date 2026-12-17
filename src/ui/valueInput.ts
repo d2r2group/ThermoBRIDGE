@@ -27,6 +27,9 @@ export function onHold(el: HTMLElement, cb: (held: boolean) => void): void {
 type Bound = number | (() => number);
 const boundOf = (b: Bound) => (typeof b === "number" ? b : b());
 
+/** A range input's thumb, the browsers' 16 px (as alpha-controls.css has it), CSS px. */
+const RANGE_THUMB = 16;
+
 export interface ValueInputOptions {
   /** The label's content, as HTML. */
   label: string;
@@ -101,7 +104,8 @@ export function createValueInput(container: HTMLElement, opts: ValueInputOptions
     const snap = opts.snap;
     r.addEventListener("input", () => {
       const v = r.valueAsNumber;
-      opts.apply(held && snap ? snap(v, r.clientWidth) : v);
+      // The thumb's centre travels the track less one thumb, as a fraction of which the pull is.
+      opts.apply(held && snap ? snap(v, r.clientWidth - RANGE_THUMB) : v);
     });
     onHold(r, (h) => {
       held = h;

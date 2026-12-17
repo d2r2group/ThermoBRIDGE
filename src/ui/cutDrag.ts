@@ -52,7 +52,10 @@ export function snapCut(
   return best;
 }
 
-/** `T` pulled onto the nearest of `targets` (K) within `tolerance` K of it, else `T` itself. */
+/**
+ * `T` pulled onto the nearest of `targets` within `tolerance` of it, else `T` itself: in K, or
+ * for an X₀ in mole fraction.
+ */
 export function snapT(T: number, targets: readonly number[], tolerance: number): number {
   let best = T;
   let bestD = tolerance;

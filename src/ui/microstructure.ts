@@ -259,7 +259,10 @@ function drawPieces(
     .order();
 }
 
-/** Draws the key under the square: a swatch and a line per item, each row joined by its text. */
+/**
+ * Draws the key under the square: a swatch and a line per item, each row joined by its
+ * constituent's text, so that a change of its percentage updates the row in place.
+ */
 function drawKey(
   key: Selection<SVGGElement, unknown, null, undefined>,
   items: readonly KeyItem[],
@@ -269,7 +272,7 @@ function drawKey(
   key.attr("transform", `translate(${margin.left},${margin.top + side + KEY_GAP})`);
   key
     .selectAll<SVGGElement, KeyItem>("g.micro-key-item")
-    .data(items, keyLine)
+    .data(items, (item) => item.text)
     .join((enter) => {
       const row = enter.append("g").attr("class", "micro-key-item");
       row

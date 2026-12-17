@@ -12,7 +12,7 @@
 import { autoWindow } from "../physics/autoWindow";
 import type { Compound } from "../physics/gibbs";
 import { PRESETS, type PresetId } from "../physics/presets";
-import { snapT } from "./cutDrag";
+import { invariantXs, snapT } from "./cutDrag";
 import { markedPointsOf } from "./diagram/eventMarkers";
 import type { State, Store } from "./state";
 import {
@@ -20,6 +20,7 @@ import {
   DEFAULT_COMPOUND,
   matchPreset,
   PARAM_KEYS,
+  prepareSystem,
   WINDOW_KEYS,
 } from "./systemFields";
 import {
@@ -74,8 +75,8 @@ function linkView(x: number): string {
 }
 
 /**
- * Half the last digit of a linked T: how far the link may have rounded it, 0.05 K below 1000 K
- * and 0.5 K from there (B13, plan §13.3 item 1).
+ * Half the last digit of a linked view value (T or X₀): how far the link may have rounded it,
+ * 0.05 K below 1000 K and 0.5 K from there, 0.00005 for X₀ from 0.1 (B13, plan §13.3 item 1).
  */
 export function linkTolerance(T: number): number {
   if (T === 0 || !Number.isFinite(T)) return 0;
@@ -309,6 +310,9 @@ export function parseLink(fragment: string): Parsed<{
   return { ok: true, value: { system: spec(name, A, B, params, window, auto), ...after } };
 }
 
+/** The warning for a link whose system fails in the α mode. */
+const ALPHA_KEEPS = "The link's system does not apply; the α mode keeps its system.";
+
 /** Imports the fragment's system through `panel` and sets its view, or warns about it. */
 export function openLink(fragment: string, panel: SystemPanel, store: Store): void {
   const parsed = parseLink(fragment);
@@ -317,8 +321,15 @@ export function openLink(fragment: string, panel: SystemPanel, store: Store): vo
     return;
   }
   const { system, view, alpha, cool } = parsed.value;
-  // `importSystem` applies in the Δg^M mode.
   const mode = store.state.mode;
+  // The α mode keeps its system, its lock and its pad when the link's system fails: checked
+  // before leaving it, as the way back re-enters the α mode afresh.
+  if (mode === "alpha" && !prepareSystem(system.params, system.window, system.auto).ok) {
+    panel.warn(ALPHA_KEEPS);
+    panel.open(true);
+    return;
+  }
+  // `importSystem` applies in the Δg^M mode.
   if (mode === "alpha" || alpha || view) store.setMode("dg");
   if (!panel.importSystem(system)) {
     if (store.state.mode !== mode) {
@@ -326,7 +337,7 @@ export function openLink(fragment: string, panel: SystemPanel, store: Store): vo
       // fails again, so that the fields show the link's values and their issues.
       store.setMode(mode);
       if (mode !== "alpha") panel.importSystem(system);
-      else panel.warn("The link's system does not apply; the α mode keeps its system.");
+      else panel.warn(ALPHA_KEEPS);
     }
     panel.open(true);
     return;
@@ -338,9 +349,12 @@ export function openLink(fragment: string, panel: SystemPanel, store: Store): vo
   }
   if (cool) {
     // X₀ first: the cooling mode keeps the cut, which the new system put at the window's top only
-    // if the mode was already on. A T outside the window is clamped, as the cut is. A T the link
-    // rounded off a path event goes back onto it (B13), at the start of its arrest.
-    store.setX0(cool.X0);
+    // if the mode was already on. An X₀ the link rounded off an invariant's or congruent point's
+    // composition, where the drag pulls it, goes back onto it, so that the path has the same
+    // events. A T outside the window is clamped, as the cut is. A T the link rounded off a path
+    // event goes back onto it (B13), at the start of its arrest.
+    const { diagram, window } = store.state;
+    store.setX0(snapT(cool.X0, invariantXs(diagram.scan.events, window), linkTolerance(cool.X0)));
     store.setMode("cool");
     const events = (store.state.cool.path?.path.events ?? []).map((e) => e.T);
     store.setCut(snapT(cool.T, events, linkTolerance(cool.T)));

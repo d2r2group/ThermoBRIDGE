@@ -78,6 +78,19 @@ const ON_EXTREMUM = 1e-6;
 const LEG_EDGE = 1e-6;
 /** The boundary solve stops when the tie line's end lies this close to X₀. */
 const X_TOL = 1e-14;
+/**
+ * A crossing on a segment that ends at a reaction's T, solved this close to it, K, is the
+ * reaction: X₀ within about 10⁻⁹ of its point crosses there within the solve's reach of its T,
+ * on either side.
+ */
+const SAME_T = 1e-6;
+/**
+ * At an invariant, X₀ this close to a tie line's end may be in that end's phase alone
+ * (`mixtures`): its other crossings lie within `SAME_T` of the invariant.
+ */
+const ON_END = 1e-8;
+/** A phase's share at most this, at a leg's end, is none (`withoutEmpty`). */
+const F_EMPTY = 1e-6;
 
 /** The mixture on `fields` at X₀. */
 function mixture(T: number, X0: number, fields: readonly Field[]): PathPoint {
@@ -85,6 +98,39 @@ function mixture(T: number, X0: number, fields: readonly Field[]): PathPoint {
   if (l.kind === "invariant") throw new PathError("an invariant among a hull's fields");
   return { T, phases: l.phases };
 }
+
+/**
+ * Every mixture on `fields` at X₀: the lever rule's first, then each tie line with X₀ on an end
+ * (within `ON_END`), in that end's phase alone, put at X₀. At an invariant's T the middle phase's
+ * field has zero width, so X₀ on it is that phase in the lever rule, and the tie line beside it,
+ * which the leg on that side may have.
+ */
+function mixtures(T: number, X0: number, fields: readonly Field[]): PathPoint[] {
+  const out = [mixture(T, X0, fields)];
+  for (const f of fields) {
+    if (f.kind !== "tie") continue;
+    const end = f.ends.findIndex((e) => Math.abs(e.X - X0) <= ON_END);
+    if (end < 0) continue;
+    const p: PathPoint = {
+      T,
+      phases: f.ends.map((e, j) =>
+        j === end ? { phase: e.phase, X: X0, f: 1 } : { phase: e.phase, X: e.X, f: 0 },
+      ),
+    };
+    if (!out.some((q) => sameMixture(p, q))) out.push(p);
+  }
+  return out;
+}
+
+/** Whether two mixtures have the same phases at the same compositions, within `ON_END`. */
+const sameMixture = (p: PathPoint, q: PathPoint) =>
+  fieldKey(p) === fieldKey(q) && p.phases.every((a, j) => Math.abs(a.X - q.phases[j]!.X) <= ON_END);
+
+/** How far `p`'s phases lie from `ref`'s in X, summed; 0 without a `ref` of the same field. */
+const distance = (p: PathPoint, ref: PathPoint | undefined) =>
+  ref && fieldKey(ref) === fieldKey(p)
+    ? p.phases.reduce((a, q, j) => a + Math.abs(q.X - ref.phases[j]!.X), 0)
+    : 0;
 
 /** The fields of a scan event's side, from its tie lines and the signature (hull.ts). */
 const fieldsOfTies = (ties: readonly TieAt[], sig: string): Field[] =>
@@ -103,12 +149,18 @@ const single = (T: number, phase: PhaseId, X0: number): PathPoint => ({
 export const fieldKey = (p: PathPoint) => p.phases.map((q) => q.phase).join("|");
 
 /**
- * The mixture without a phase of zero fraction: X₀ on a tie line's end, at an invariant's outer
- * end, lies in the end's phase alone, as the leg on that side may have it.
+ * The mixture without a phase of (next to) zero fraction: X₀ on a tie line's end, at an
+ * invariant's outer end, lies in the end's phase alone, as the leg on that side may have it.
+ * Within about 10⁻⁹ of that end the boundary crossing that would bring the phase in lies closer
+ * to the invariant's T than the scan resolves (`SAME_T`), so its share of a few 10⁻⁹ counts as
+ * none.
  */
 function withoutEmpty(p: PathPoint): PathPoint {
-  const phases = p.phases.filter((q) => q.f > 0);
-  return phases.length === p.phases.length ? p : { T: p.T, phases };
+  const phases = p.phases.filter((q) => q.f > F_EMPTY);
+  if (phases.length === p.phases.length) return p;
+  // The phase left holds all of X₀.
+  const X = p.phases.reduce((a, q) => a + q.f * q.X, 0);
+  return { T: p.T, phases: phases.length === 1 ? [{ ...phases[0]!, X, f: 1 }] : phases };
 }
 
 /** `p`, or `p` without its empty phase, in the field `key`; null if neither is. */
@@ -135,14 +187,26 @@ function snapX0(events: readonly DiagramEvent[], X0: number): number {
   return near[0] ?? X0;
 }
 
+/** A path event's possible mixtures on each side, the likeliest first; its legs pick one. */
+interface Sides {
+  above: PathPoint[];
+  below: PathPoint[];
+}
+
 /** The mixtures just above and below a scan event that X₀ takes part in. */
-function eventSides(e: DiagramEvent, X0: number): { above: PathPoint; below: PathPoint } {
+function eventSides(e: DiagramEvent, X0: number): Sides {
   if (isInvariant(e)) {
     return {
-      above: mixture(e.T, X0, fieldsOfTies(e.above, e.sigAbove)),
-      below: mixture(e.T, X0, fieldsOfTies(e.below, e.sigBelow)),
+      above: mixtures(e.T, X0, fieldsOfTies(e.above, e.sigAbove)),
+      below: mixtures(e.T, X0, fieldsOfTies(e.below, e.sigBelow)),
     };
   }
+  const { above, below } = pointSides(e, X0);
+  return { above: [above], below: [below] };
+}
+
+/** The mixtures just above and below a point event (not an invariant) with X₀ on it. */
+function pointSides(e: DiagramEvent, X0: number): { above: PathPoint; below: PathPoint } {
   // X₀ on the point itself. At a critical point the gap opens below it about X₀, a half of each.
   if (e.kind === "critical") {
     const phase = e.points[0]!.phase;
@@ -319,11 +383,14 @@ function boundaryEvents(
 }
 
 /**
- * Whether a boundary crossing is the reaction `e` itself: its segment ends at e's point, at X₀.
- * Such a crossing is solved onto that end, and e already holds the change of field.
+ * Whether a boundary crossing is the reaction `e` itself: its segment ends at e's T, and either
+ * that end lies on X₀ or the crossing is solved within `SAME_T` of e. Such a crossing is solved
+ * onto (or next to) that end, and e already holds the change of field.
  */
 const atReaction = (b: BoundaryCrossing, e: PathEvent, X0: number) =>
-  b.segment.some((p) => p.T === e.T && Math.abs(p.X - X0) <= ON_POINT);
+  b.segment.some(
+    (p) => p.T === e.T && (Math.abs(p.X - X0) <= ON_POINT || Math.abs(b.event.T - e.T) < SAME_T),
+  );
 
 /**
  * The cooling path of X₀ (clamped into [0, 1]) through the diagram of `params`, from the top of
@@ -334,31 +401,59 @@ export function coolingPath(params: Params, diagram: PathDiagram, X0: number): C
   const { steps, events, window } = diagram.scan;
   const X = snapX0(events, Math.min(1, Math.max(0, X0)));
 
-  const reactions: PathEvent[] = events
+  // Each event with its possible mixtures on each side, which its two legs settle.
+  const reactions = events
     .filter((e) => onPath(e, X))
-    .map((e) => ({ kind: e.kind, T: e.T, ...eventSides(e, X), event: e }));
-  const crossings: PathEvent[] = boundaryEvents(params, diagram.boundaries, X)
-    .filter((b) => !reactions.some((e) => atReaction(b, e, X)))
-    .map((b) => b.event);
-  const pathEvents = [...reactions, ...crossings].sort((a, b) => b.T - a.T);
+    .map((e) => {
+      const sides = eventSides(e, X);
+      const event: PathEvent = {
+        kind: e.kind,
+        T: e.T,
+        above: sides.above[0]!,
+        below: sides.below[0]!,
+        event: e,
+      };
+      return { event, sides };
+    });
+  const crossings = boundaryEvents(params, diagram.boundaries, X)
+    .filter((b) => !reactions.some((r) => atReaction(b, r.event, X)))
+    .map(({ event }) => ({ event, sides: { above: [event.above], below: [event.below] } }));
+  const sorted = [...reactions, ...crossings].sort((a, b) => b.event.T - a.event.T);
+  const pathEvents = sorted.map((s) => s.event);
 
   const atStep = (k: number) => {
     const s = steps[k]!;
     return mixture(s.T, X, s.hull.fields);
   };
+  /**
+   * Of `alts` in the field `key` (an empty phase dropped if need be), the nearest to the leg's
+   * step `ref`, or else the first; null if none. Two tie lines of one field can meet at an
+   * invariant's point, one on each side of it: the leg's steps tell them apart.
+   */
+  const pick = (alts: readonly PathPoint[], key: string, ref?: PathPoint) => {
+    let best: PathPoint | null = null;
+    for (const a of alts) {
+      const p = inField(a, key);
+      if (p && (!best || distance(p, ref) < distance(best, ref))) best = p;
+    }
+    return best;
+  };
   const legs: Leg[] = [];
   let next = steps.length - 1;
   for (let k = 0; k <= pathEvents.length; k++) {
-    const above = k === 0 ? atStep(steps.length - 1) : pathEvents[k - 1]!.below;
-    const below = k === pathEvents.length ? atStep(0) : pathEvents[k]!.above;
+    const aboves = k === 0 ? [atStep(steps.length - 1)] : sorted[k - 1]!.sides.below;
+    const belows = k === pathEvents.length ? [atStep(0)] : sorted[k]!.sides.above;
+    const [above, below] = [aboves[0]!, belows[0]!];
     const inner: PathPoint[] = [];
     while (next >= 0 && steps[next]!.T >= above.T - LEG_EDGE) next--;
     for (; next >= 0 && steps[next]!.T > below.T + LEG_EDGE; next--) inner.push(atStep(next));
     // The leg's field: its steps', or with none its ends' (an empty phase dropped if need be).
-    const keys = inner[0] ? [fieldKey(inner[0])] : [fieldKey(above), fieldKey(withoutEmpty(above))];
-    const key = keys.find((q) => inField(above, q) && inField(below, q)) ?? keys[0]!;
-    const top = inField(above, key);
-    const bottom = inField(below, key);
+    const keys = inner[0]
+      ? [fieldKey(inner[0])]
+      : aboves.flatMap((p) => [fieldKey(p), fieldKey(withoutEmpty(p))]);
+    const key = keys.find((q) => pick(aboves, q) && pick(belows, q)) ?? keys[0]!;
+    const top = pick(aboves, key, inner[0]);
+    const bottom = pick(belows, key, inner.at(-1));
     const stray = inner.find((p) => fieldKey(p) !== key);
     if (!top || stray) {
       const p = stray ?? above;

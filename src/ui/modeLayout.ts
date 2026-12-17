@@ -48,14 +48,18 @@ export function attachModeLayout<S, G>(
   parts: ModeLayoutParts<S, G>,
 ): void {
   const { probe, room, max } = plotsProbes(row);
-  // The panels' geometry as last drawn, as JSON; null while the mode is off.
+  // The panels' geometry as last drawn, as JSON; null while the mode is off or none was drawn.
   let last: string | null = null;
+  // Whether `apply` has written to the row since the mode came on, even without a geometry, so
+  // that leaving the mode clears it.
+  let applied = false;
   const update = () => {
     if (store.state.mode !== mode) {
-      if (last !== null) parts.clear();
-      last = null;
+      if (applied) parts.clear();
+      [last, applied] = [null, false];
       return;
     }
+    applied = true;
     const geometry = parts.apply(
       parts.sizes({
         row: row.clientWidth,

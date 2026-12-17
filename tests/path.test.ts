@@ -186,7 +186,13 @@ function edgeX0s(sys: Sys): [string, number][] {
   for (const e of diagramOf(sys).scan.events) {
     const X = e.points[0]!.X;
     if (isInvariant(e)) {
-      out.push([`${e.kind}'s left end`, X], [`${e.kind}'s right end`, e.points[2]!.X]);
+      // Each of its points, which the X₀ drag pulls onto (cutDrag.ts), and next to it, where a
+      // boundary meets it within the scan's resolution.
+      for (const [j, pt] of e.points.entries()) {
+        for (const d of [0, 1e-12, -1e-12, 1e-9, -1e-9, 1e-8, -1e-8]) {
+          out.push([`${e.kind}'s point ${j} + ${d}`, pt.X + d]);
+        }
+      }
     } else if (isCongruent(e)) {
       out.push([`${e.kind} − 1e-9`, X - 1e-9], [`${e.kind}`, X], [`${e.kind} + 1e-9`, X + 1e-9]);
     }
@@ -196,7 +202,7 @@ function edgeX0s(sys: Sys): [string, number][] {
 
 describe("coolingPath at the edges (B11)", () => {
   it.each(SYSTEMS.map((s) => [s.id, s] as const))(
-    "%s: next to 0, 1 and each congruent point, and at each invariant's ends",
+    "%s: next to 0, 1 and each congruent point, and on and next to each invariant's points",
     (_, s) => {
       for (const [, X0] of edgeX0s(s)) expectSound(pathOf(s, X0));
     },
@@ -221,6 +227,29 @@ describe("coolingPath at the edges (B11)", () => {
     expect(fieldKey(at.above)).toBe(`${SOLID}|${LIQUID}`);
     expect(at.above.phases[1]!.f).toBe(0);
     expect(fieldKey(at.below)).toBe(`${SOLID}|${SOLID}`);
+  });
+});
+
+describe("coolingPath on an invariant's middle point", () => {
+  it.each(["p1", "p2", "p3", "p4", "c6", "c8"] as const)(
+    "%s: the peritectic leaves its middle phase alone, at the tie line below",
+    (id) => {
+      const s = sys(id);
+      for (const e of diagramOf(s).scan.events.filter((q) => q.kind === "peritectic")) {
+        const path = pathOf(s, e.points[1]!.X);
+        const at = path.events.find((q) => q.event === e)!;
+        expect(at.below.phases.find((q) => q.f > 0)!.phase).toBe(e.points[1]!.phase);
+        expect(at.below.phases.filter((q) => q.f > 0)).toHaveLength(1);
+      }
+    },
+  );
+
+  it("c8: the metatectic's middle phase, all of it, reacts below", () => {
+    const s = sys("c8");
+    const e = diagramOf(s).scan.events.find((q) => q.kind === "metatectic")!;
+    const path = pathOf(s, e.points[1]!.X);
+    expectSound(path);
+    expect(path.events.some((q) => q.event === e)).toBe(true);
   });
 });
 
