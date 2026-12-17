@@ -70,7 +70,8 @@ import {
 } from "./regions";
 import { RESIZE_MS, throttle } from "./schedule";
 import type { PlotHandle } from "./diagram/phaseDiagram";
-import { labelsWait, type State, type Store } from "./state";
+import { changed, labelsWait, type State, type Store } from "./state";
+import { uniqueId } from "./dom";
 
 const MARGIN = SLICE_MARGIN;
 
@@ -180,23 +181,17 @@ export interface SliceHandle extends PlotHandle {
   drawn(): Readonly<State>;
 }
 
-/**
- * Slice panels built so far: each one's ids carry its number, unique in the page and the same on
- * every device, so that a figure export's SVG text is too (plan §9 phase 21).
- */
-let panelCount = 0;
-
 /** Builds the slice panel inside `container` and keeps it in sync with `store`. */
 export function createSlicePanel(container: HTMLElement, store: Store): SliceHandle {
   const root = select(container).classed("slice-panel", true);
   const svg = root.append("svg").attr("role", "img");
-  const uid = String(++panelCount);
+  const [clipId, checkerId, hatchId] = ["slice-clip", "checker", "hatch"].map(uniqueId);
   const defs = svg.append("defs");
-  const clipRect = defs.append("clipPath").attr("id", `slice-clip-${uid}`).append("rect");
-  appendCheckerPatterns(defs, `checker-${uid}`);
-  appendHatchPatterns(defs, `hatch-${uid}`);
+  const clipRect = defs.append("clipPath").attr("id", clipId!).append("rect");
+  appendCheckerPatterns(defs, checkerId!);
+  appendHatchPatterns(defs, hatchId!);
   const plot = svg.append("g").attr("transform", `translate(${MARGIN.left},${MARGIN.top})`);
-  const clipped = plot.append("g").attr("clip-path", `url(#slice-clip-${uid})`);
+  const clipped = plot.append("g").attr("clip-path", `url(#${clipId})`);
   const shading = clipped.append("g").attr("class", "shading");
   // A stable line compound's field, a point: a strip as wide as its band run from it down.
   const compoundShade = clipped.append("g").attr("class", "shading compound-shading");
@@ -219,7 +214,7 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
   const compoundLine = plot
     .append("g")
     .attr("class", "compound-line-layer")
-    .attr("clip-path", `url(#slice-clip-${uid})`);
+    .attr("clip-path", `url(#${clipId})`);
   // Each one-phase field's name over its run of the band, while the Labels button shows them.
   const bandLabels = plot.append("g").attr("class", "band-labels");
   const markers = plot.append("g").attr("class", "markers");
@@ -331,9 +326,9 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
       .attr("data-kind", (d) => fieldKind(d.field))
       .attr("data-invariant", (d) => (hatched(d) ? family : null))
       .attr("fill", (d) => {
-        if (hatched(d)) return `url(#hatch-${uid}-${family})`;
+        if (hatched(d)) return `url(#${hatchId}-${family})`;
         const kind = fieldKind(d.field);
-        return TWO_PHASE_KINDS.includes(kind) ? `url(#checker-${uid}-${kind})` : null;
+        return TWO_PHASE_KINDS.includes(kind) ? `url(#${checkerId}-${kind})` : null;
       })
       .attr("d", (d) => fill(d.points));
     // A stable line compound's field is a point, so its run is widened about it.
@@ -494,20 +489,12 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
 
   // The α and cooling modes hide the panel (styles/layout.css) and leave it undrawn while they
   // move; switching back to the Δg^M mode draws it again.
-  store.subscribe((state, prev) => {
+  // `labelsWait` reads the diagram and alphaMoving.
+  const SLICE: (keyof State)[] = ["mode", "atCut", "metastableAtCut", "params", "showFieldLabels"];
+  store.watch([...SLICE, "diagram", "alphaMoving", "X0", "showLever"], (state, prev) => {
     if (size.width === 0 || state.mode !== "dg") return;
-    if (
-      state.mode !== prev.mode ||
-      state.atCut !== prev.atCut ||
-      state.metastableAtCut !== prev.metastableAtCut ||
-      state.params !== prev.params ||
-      state.showFieldLabels !== prev.showFieldLabels ||
-      labelsWait(state) !== labelsWait(prev)
-    ) {
-      drawSlice(state);
-    } else if (state.X0 !== prev.X0 || state.showLever !== prev.showLever) {
-      drawLever(state);
-    }
+    if (changed(state, prev, SLICE) || labelsWait(state) !== labelsWait(prev)) drawSlice(state);
+    else if (changed(state, prev, ["X0", "showLever"])) drawLever(state);
   });
 
   // At the diagram's pace while the window is being resized, so that the guides stay in line.

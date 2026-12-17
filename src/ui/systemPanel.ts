@@ -314,14 +314,7 @@ export function createSystemPanel(container: HTMLElement, store: Store): SystemP
   };
 
   refill(store.state);
-  store.subscribe((state, prev) => {
-    if (
-      state.diagram !== prev.diagram ||
-      state.components !== prev.components ||
-      state.mode !== prev.mode
-    )
-      refill(state);
-  });
+  store.watch(["diagram", "components", "mode"], refill);
 
   return {
     open(intoView) {

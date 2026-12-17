@@ -20,8 +20,17 @@ import { LIQUID, type PhaseId } from "./gibbs";
 import type { TieEnd } from "./hull";
 import type { CoolingPath, PathEvent, PathEventKind, PathPoint } from "./path";
 
-export type ConstituentKind =
-  "liquid" | "primary" | "droplets" | "pockets" | "precipitates" | "shell" | "rim" | "colony";
+const KINDS = [
+  "liquid",
+  "primary",
+  "droplets",
+  "pockets",
+  "precipitates",
+  "shell",
+  "rim",
+  "colony",
+] as const;
+export type ConstituentKind = (typeof KINDS)[number];
 
 /** A phase of the path, such as α or β: two phases of one PhaseId (a gap) are two. */
 export interface LedgerPhase {
@@ -62,17 +71,6 @@ export interface Ledger {
   /** One per point of the path's legs, T decreasing: each path event's T twice, above first. */
   rows: LedgerRow[];
 }
-
-const KINDS: readonly ConstituentKind[] = [
-  "liquid",
-  "primary",
-  "droplets",
-  "pockets",
-  "precipitates",
-  "shell",
-  "rim",
-  "colony",
-];
 
 /**
  * Changes of a phase's amount below this are rounding, which `settle` absorbs: otherwise the two
@@ -351,7 +349,8 @@ class Builder {
     const total = takes.reduce((s, t) => s + t.amount, 0);
     const solidTakes = takes.filter((t) => !this.isLiquid(t.phase));
 
-    switch (total > 0 ? kind : null) {
+    const rule = total > 0 ? kind : null;
+    switch (rule) {
       case "eutectic": {
         // The liquid left becomes one colony of the products.
         const colony = this.make("colony", T, kind, largest(takes));
@@ -425,10 +424,23 @@ class Builder {
         }
         break;
       }
-      default:
+      case "liquidus":
+      case "solidus":
+      case "solvus":
+      case "binodal":
+      case "critical":
+      case "melting":
+      case "minimum":
+      case "maximum":
+      case null:
         // Boundaries, critical points, and the liquid freezing at once at a melting point, a
         // congruent minimum or maximum: the leg's rules.
         for (const c of produced) this.place(c.p, c.d, takes, T, kind);
+        break;
+      default: {
+        const unknown: never = rule;
+        throw new Error(`no ledger rule for ${String(unknown)}`);
+      }
     }
     this.current = next;
     this.settle();

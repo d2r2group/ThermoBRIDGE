@@ -1,10 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, setWidth, test } from "./fixtures";
-
-async function open(page: Page) {
-  await page.goto("./");
-  await expect(page.locator(".phase-diagram svg")).toBeVisible();
-}
+import { expect, open, setWidth, test } from "./fixtures";
 
 /** The colour of the region bitmap's top-left pixel, in the liquid field of (h). */
 const regionPixel = (page: Page) =>

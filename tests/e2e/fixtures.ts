@@ -75,7 +75,96 @@ export const boundaries = (page: Page) =>
     .locator(".phase-diagram path.boundary.stable")
     .evaluateAll((els) => els.map((el) => el.getAttribute("d")));
 
-/** Sets the viewport's width and keeps its height, the config's unless a test changed it. */
-export async function setWidth(page: Page, width: number) {
-  await page.setViewportSize({ width, height: page.viewportSize()!.height });
+/**
+ * Sets the viewport's width, and its height where a test needs one (a short window, a phone);
+ * otherwise it keeps the height, the config's unless a test changed it.
+ */
+export async function setWidth(page: Page, width: number, height = page.viewportSize()!.height) {
+  await page.setViewportSize({ width, height });
+}
+
+// Opening the page.
+
+/** Opens the page, at `hash` if given, and waits for the diagram. */
+export async function open(page: Page, hash = "") {
+  await page.goto(`./${hash}`);
+  await expect(page.locator(".phase-diagram svg")).toBeVisible();
+}
+
+/** Opens the Parameters panel and waits for its fields. */
+export async function openPanel(page: Page) {
+  await page.locator(".parameters summary").click();
+  await expect(field(page, "alphaL")).toBeVisible();
+}
+
+/** Records what Share copies in `window.copied`, with `navigator.share` taken away. */
+export async function stubClipboard(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { copied: string[] };
+    w.copied = [];
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => void w.copied.push(text) },
+    });
+  });
+}
+
+// The modes.
+
+export const dgRadio = (page: Page) => page.getByRole("radio", { name: "Delta g M" });
+export const alphaRadio = (page: Page) => page.getByRole("radio", { name: "Alpha" });
+export const coolRadio = (page: Page) => page.getByRole("radio", { name: "Cooling" });
+
+// The α mode's pad.
+
+/** The α pad's knob; `knob` is the lever's. */
+export const alphaKnob = (page: Page) => page.locator(".alpha-knob");
+export const pad = (page: Page) => page.locator(".alpha-pad svg");
+export const slider = (page: Page) => page.getByRole("slider", { name: /T_m,B/ });
+export const lock = (page: Page) => page.getByRole("checkbox", { name: "Stay on the axes" });
+
+/**
+ * Opens the page at `hash`, if given, in the α mode: by the Alpha radio unless the link (`;A`)
+ * opens the mode itself.
+ */
+export async function openAlpha(page: Page, hash = "") {
+  await open(page, hash);
+  if (!hash.includes(";A")) await alphaRadio(page).check();
+  await expect(alphaKnob(page)).toBeVisible();
+}
+
+// Touch.
+
+/**
+ * Drags one finger from (x, y) by (dx, dy), in `steps` moves, through real touch events. With
+ * `hold`, the finger holds still before it lifts, so the drag does not end in a fling (as in
+ * pTerrain's tests).
+ */
+export async function touchDrag(
+  page: Page,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  { steps = 6, hold = false }: { steps?: number; hold?: boolean } = {},
+) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", t: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: x + dx * t, y: y + dy * t, id: 1 }],
+    });
+  await touch("touchStart", 0);
+  for (let k = 1; k <= steps; k++) await touch("touchMove", k / steps);
+  if (hold) {
+    // Chromium takes a pointer as stopped once it has not moved for 40 ms. Each move is
+    // dispatched before `send` returns, so the page's clock now is no earlier than the last move.
+    const lastMove = await page.evaluate(() => performance.now());
+    await expect
+      .poll(() => page.evaluate((t) => performance.now() - t, lastMove), { intervals: [20] })
+      .toBeGreaterThan(40);
+    await touch("touchMove", 1);
+  }
+  await touch("touchEnd", 1);
+  await cdp.detach();
 }

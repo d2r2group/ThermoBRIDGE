@@ -7,6 +7,7 @@ import {
   leverToggle,
   plotArea,
   setCut,
+  setWidth,
   test,
   X0,
 } from "./fixtures";
@@ -228,7 +229,7 @@ test("a resize during a drag keeps the grabbed composition under the pointer", a
   await page.mouse.move(x, box.y + box.height / 2);
   await page.mouse.down();
   // A shorter window, as when a phone rotates: the plots shrink to fit its height.
-  await page.setViewportSize({ width: 1280, height: 450 });
+  await setWidth(page, 1280, 450);
   await expect
     .poll(async () => (await plotArea(diagram(page))).width)
     .toBeLessThan(area.width - 200);

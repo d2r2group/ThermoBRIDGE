@@ -1,7 +1,7 @@
 // The cooling path's physics (plan §9 phase 22): the path, its enthalpy and cooling curve, and
 // the ledger of constituents.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { boundaries } from "../src/physics/boundaries";
 import { constituentsAt, ledger, type Ledger } from "../src/physics/constituents";
 import {
@@ -12,20 +12,33 @@ import {
   temperatureAt,
   timeAt,
 } from "../src/physics/enthalpy";
-import { INVARIANT_KINDS, scan, type Scan } from "../src/physics/events";
+import { INVARIANT_KINDS, isCongruent, isInvariant, scan, type Scan } from "../src/physics/events";
 import { COMPOUND, LIQUID, phaseAt, SOLID, type Params, type Phase } from "../src/physics/gibbs";
 import { sliceHull } from "../src/physics/hull";
 import { lever } from "../src/physics/lever";
 import {
   coolingPath,
+  crosses,
   fieldKey,
   isothermal,
+  PathError,
   type CoolingPath,
   type PathDiagram,
   type PathPoint,
 } from "../src/physics/path";
 import { compoundPreset, PANELS, preset, PRESETS, type PresetId } from "../src/physics/presets";
 import type { PlotWindow } from "../src/physics/plotWindow";
+
+// B24: refineTie can be made to fail, to check that a crossing with no refined tie line throws.
+const failing = vi.hoisted(() => ({ refine: false }));
+vi.mock("../src/physics/hull", async (importActual) => {
+  const actual = await importActual<typeof import("../src/physics/hull")>();
+  return {
+    ...actual,
+    refineTie: (...a: Parameters<typeof actual.refineTie>) =>
+      failing.refine ? null : actual.refineTie(...a),
+  };
+});
 
 interface Sys {
   id: string;
@@ -74,28 +87,31 @@ function hullLatent(params: Params, T: number, X0: number): number {
   });
 }
 
+/** A path's fractions sum to 1 and reproduce its X₀, T falls, and each leg keeps one field. */
+function expectSound(path: CoolingPath) {
+  expect(path.legs.length).toBe(path.events.length + 1);
+  // The worst of each check over the points, so that a case is a handful of assertions.
+  let [df, dX, fMin, rise] = [0, 0, 0, -Infinity];
+  let T = Infinity;
+  for (const p of points(path)) {
+    df = Math.max(df, Math.abs(p.phases.reduce((a, q) => a + q.f, 0) - 1));
+    dX = Math.max(dX, Math.abs(p.phases.reduce((a, q) => a + q.f * q.X, 0) - path.X0));
+    fMin = Math.min(fMin, ...p.phases.map((q) => q.f));
+    rise = Math.max(rise, p.T - T);
+    T = p.T;
+  }
+  expect(df).toBeLessThan(1e-12);
+  expect(dX).toBeLessThan(1e-10);
+  expect(fMin).toBe(0);
+  expect(rise).toBeLessThanOrEqual(0);
+  for (const leg of path.legs) {
+    expect(new Set(leg.points.map(fieldKey)).size).toBe(1);
+  }
+}
+
 describe("coolingPath", () => {
   it.each(cases)("%s at X₀ = %s: every point's fractions sum to 1 and reproduce X₀", (_, X0, s) => {
-    const path = pathOf(s, X0);
-    expect(path.legs.length).toBe(path.events.length + 1);
-    // The worst of each check over the points, so that a case is a handful of assertions.
-    let [df, dX, fMin, rise] = [0, 0, 0, -Infinity];
-    let T = Infinity;
-    for (const p of points(path)) {
-      df = Math.max(df, Math.abs(p.phases.reduce((a, q) => a + q.f, 0) - 1));
-      dX = Math.max(dX, Math.abs(p.phases.reduce((a, q) => a + q.f * q.X, 0) - path.X0));
-      fMin = Math.min(fMin, ...p.phases.map((q) => q.f));
-      rise = Math.max(rise, p.T - T);
-      T = p.T;
-    }
-    expect(df).toBeLessThan(1e-12);
-    expect(dX).toBeLessThan(1e-10);
-    expect(fMin).toBe(0);
-    // T falls along the path, and each leg keeps one field.
-    expect(rise).toBeLessThanOrEqual(0);
-    for (const leg of path.legs) {
-      expect(new Set(leg.points.map(fieldKey)).size).toBe(1);
-    }
+    expectSound(pathOf(s, X0));
   });
 
   it("(h) at X₀ = 0.3: the liquidus, then the eutectic, from the scan's events and boundaries", () => {
@@ -164,6 +180,81 @@ function gOf(p: Phase, X: number): number {
   const ent = X * Math.log(X) + (1 - X) * Math.log1p(-X);
   return (1 - X) * p.gA + X * p.gB + p.alpha * xy + 8.314462618e-3 * p.T * ent;
 }
+
+/** X₀ at the edges of B11 (plan §13.1): next to 0 and 1, the points, and each invariant's ends. */
+function edgeX0s(sys: Sys): [string, number][] {
+  const out: [string, number][] = [];
+  for (const d of [1e-12, 1e-10, 1e-9, 3e-9]) out.push([`${d}`, d], [`1 − ${d}`, 1 - d]);
+  for (const e of diagramOf(sys).scan.events) {
+    const X = e.points[0]!.X;
+    if (isInvariant(e)) {
+      out.push([`${e.kind}'s left end`, X], [`${e.kind}'s right end`, e.points[2]!.X]);
+    } else if (isCongruent(e)) {
+      out.push([`${e.kind} − 1e-9`, X - 1e-9], [`${e.kind}`, X], [`${e.kind} + 1e-9`, X + 1e-9]);
+    }
+  }
+  return out;
+}
+
+describe("coolingPath at the edges (B11)", () => {
+  it.each(SYSTEMS.map((s) => [s.id, s] as const))(
+    "%s: next to 0, 1 and each congruent point, and at each invariant's ends",
+    (_, s) => {
+      for (const [, X0] of edgeX0s(s)) expectSound(pathOf(s, X0));
+    },
+  );
+
+  it("solves X₀ next to 0, 1 or a congruent point on it", () => {
+    const h = sys("h");
+    const kinds = (X0: number) => pathOf(h, X0).events.map((e) => `${e.kind}@${e.T}`);
+    expect(pathOf(h, 1e-9).X0).toBe(0);
+    expect(kinds(1e-9)).toEqual(kinds(0));
+    expect(pathOf(h, 1 - 1e-9).X0).toBe(1);
+    expect(pathOf(h, 3e-9).X0).toBe(3e-9);
+    // c1's congruent maximum at X_c = 0.5.
+    expect(pathOf(sys("c1"), 0.5 + 1e-9).X0).toBe(0.5);
+  });
+
+  it("(h) at the eutectic's left end: the eutectic with no liquid left, then the solvus's field", () => {
+    const h = sys("h");
+    const e = diagramOf(h).scan.events.find((q) => q.kind === "eutectic")!;
+    const path = pathOf(h, e.points[0]!.X);
+    const at = path.events.find((q) => q.event === e)!;
+    expect(fieldKey(at.above)).toBe(`${SOLID}|${LIQUID}`);
+    expect(at.above.phases[1]!.f).toBe(0);
+    expect(fieldKey(at.below)).toBe(`${SOLID}|${SOLID}`);
+  });
+});
+
+describe("solveCrossing (B24)", () => {
+  it("throws PathError when no tie line at the crossing can be refined", () => {
+    const h = sys("h");
+    expect(pathOf(h, 0.3).events.map((e) => e.kind)).toEqual(["liquidus", "eutectic"]);
+    failing.refine = true;
+    try {
+      expect(() => pathOf(h, 0.3)).toThrow(PathError);
+    } finally {
+      failing.refine = false;
+    }
+  });
+});
+
+describe("crosses", () => {
+  const pts = (...Xs: number[]) => Xs.map((X, k) => ({ X, T: k }));
+  it("counts a sign change, and a vertex on X₀ only where the polyline passes or ends", () => {
+    expect(crosses(pts(0.4, 0.6), 0, 0.5)).toBe(true);
+    expect(crosses(pts(0.4, 0.45), 0, 0.5)).toBe(false);
+    // Touching X₀ at a vertex (< 0, 0, < 0) is no crossing on either segment.
+    expect(crosses(pts(0.4, 0.5, 0.4), 0, 0.5)).toBe(false);
+    expect(crosses(pts(0.4, 0.5, 0.4), 1, 0.5)).toBe(false);
+    // Passing through it (< 0, 0, > 0) is one, on the segment below the vertex.
+    expect(crosses(pts(0.4, 0.5, 0.6), 0, 0.5)).toBe(true);
+    expect(crosses(pts(0.4, 0.5, 0.6), 1, 0.5)).toBe(false);
+    // Ending or starting on X₀ is one.
+    expect(crosses(pts(0.4, 0.5), 0, 0.5)).toBe(true);
+    expect(crosses(pts(0.5, 0.6), 0, 0.5)).toBe(true);
+  });
+});
 
 describe("enthalpy", () => {
   it.each(["h", "c1", "c3", "c8"] as const)(

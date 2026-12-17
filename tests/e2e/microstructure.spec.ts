@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { unzip } from "../zipReader";
-import { expect, test } from "./fixtures";
+import { expect, setWidth, test } from "./fixtures";
 
 // The cooling mode's microstructure, layout and export (plan §9 phase 24): the schematic at chosen
 // points of (h), of a peritectic and of c1 at X₀ = X_c; the panels beside the diagram, side by
@@ -124,7 +124,7 @@ for (const { width, height, layout } of [
   { width: 280, height: 700, layout: "stacked" },
 ]) {
   test(`at ${width} × ${height} the panels are ${layout}`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
+    await setWidth(page, width, height);
     await openAt(page, "h", 600, 0.3);
     await expect(page.locator(".layout")).toHaveAttribute("data-cooling", layout);
     const b = await boxes(page);
@@ -234,6 +234,23 @@ test("the figure export saves the diagram, the curve and the microstructure at T
   // The page is as it was.
   await expect(micro(page)).toHaveAttribute("aria-label", before!);
   await expect(page.locator(".layout")).toHaveAttribute("data-cooling", /./);
+});
+
+test("two figure exports of one state in the mode give the same images", async ({ page }) => {
+  // Below the eutectic, where the curve's T axis, the microstructure's patterns and the ids all
+  // show (B14, B15). The ZIPs themselves differ: each entry carries the time it was written.
+  await openAt(page, "h", 500, 0.3);
+  const svgs = async () =>
+    (await exportSvg(page, false)).entries
+      .filter((e) => e.name.endsWith(".svg"))
+      .map((e) => ({ name: e.name, text: text(e.data) }));
+  const first = await svgs();
+  const second = await svgs();
+  expect(first).toHaveLength(4);
+  for (const [k, svg] of first.entries()) {
+    expect(second[k]!.name).toBe(svg.name);
+    expect(second[k]!.text, svg.name).toBe(svg.text);
+  }
 });
 
 test("a series in the mode cuts 1 K below each path event and at the bottom", async ({ page }) => {

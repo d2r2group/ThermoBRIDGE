@@ -34,6 +34,7 @@ import {
 import {
   alphasAfterKey,
   alphasAt,
+  grabOffset,
   onAxes,
   padXY,
   snapAlphas,
@@ -82,6 +83,7 @@ import { plotsProbes } from "./plotsProbe";
 import { perFrame } from "./schedule";
 import type { Params } from "../physics/gibbs";
 import type { Store } from "./state";
+import { uniqueId } from "./dom";
 
 /** The pad's ticks, kJ/mol: every 10, the 0 numbered once at the crossing. */
 const TICKS = [-30, -20, -10, 10, 20, 30];
@@ -203,7 +205,7 @@ function createSlider(
   release: () => void,
   hold: (on: boolean) => void,
 ): Slider {
-  const id = `${className}-range-${++nextId}`;
+  const id = uniqueId(`${className}-range`);
   const cell = document.createElement("div");
   cell.className = `alpha-slider ${className}`;
   const label = document.createElement("label");
@@ -255,8 +257,6 @@ export interface AlphaPadOptions {
   /** The drag's cache of diagrams; the `?timing` hook passes its own, which a test can stub. */
   cache?: AlphaCache;
 }
-
-let nextId = 0;
 
 /**
  * Builds the pad, the sliders and the switch over the lower plot of `plots` (whose last child is
@@ -514,11 +514,12 @@ export function createAlphaPad(
   viewSwitch.className = "alpha-view";
   viewSwitch.setAttribute("role", "radiogroup");
   viewSwitch.setAttribute("aria-label", "Show in the pad's place");
+  const viewGroup = uniqueId("alpha-view");
   const views = (["pad", "compound"] as const).map((v) => {
     const option = document.createElement("label");
     const radio = document.createElement("input");
     radio.type = "radio";
-    radio.name = `alpha-view-${nextId}`;
+    radio.name = viewGroup;
     radio.value = v;
     const text = document.createElement("span");
     option.append(radio, text);
@@ -683,13 +684,9 @@ export function createAlphaPad(
   }
 
   // ---- Pointer and keyboard on the pad.
-  const pointerAlphas = (event: PointerEvent, offset: { x: number; y: number }) => {
+  const pointerAlphas = (event: PointerEvent, offset?: Alphas) => {
     const rect = svgNode.getBoundingClientRect();
-    return alphasAt(
-      event.clientX - rect.left + offset.x,
-      event.clientY - rect.top + offset.y,
-      side,
-    );
+    return alphasAt(event.clientX - rect.left, event.clientY - rect.top, side, offset);
   };
   // A drag (not the keys, which would stick) is pulled slightly onto a grid preset's dot; under
   // the lock, only onto one on the axes. With a compound the dots are hidden, and pull nothing.
@@ -700,17 +697,17 @@ export function createAlphaPad(
     return snapAlphas(p, targets, side, PRESET_MAGNET_PX);
   };
   const moves = perFrame((alphas: Alphas) => goAlphas(dragged(alphas), false));
-  let held: { pointerId: number; offset: { x: number; y: number } } | null = null;
+  let held: { pointerId: number; offset: Alphas | undefined } | null = null;
 
   svgNode.addEventListener("pointerdown", (event) => {
-    if (held || side === 0) return;
+    // The primary button only: a right-click opens the context menu instead (B23).
+    if (held || side === 0 || event.button !== 0) return;
     // Grabbed off-centre, the knob keeps its offset; pressed elsewhere, it jumps to the pointer.
     const onKnob = knob.node()!.contains(event.target as Node);
     const rect = svgNode.getBoundingClientRect();
-    const xy = padXY(point, side);
     const offset = onKnob
-      ? { x: xy.x - (event.clientX - rect.left), y: xy.y - (event.clientY - rect.top) }
-      : { x: 0, y: 0 };
+      ? grabOffset(point, event.clientX - rect.left, event.clientY - rect.top, side)
+      : undefined;
     held = { pointerId: event.pointerId, offset };
     svgNode.setPointerCapture(event.pointerId);
     svgNode.classList.add("alpha-dragging");
@@ -787,6 +784,7 @@ export function createAlphaPad(
    * says why. A knob off the axes stays there until it is moved.
    */
   const open = (from?: Params) => {
+    drag?.reset();
     point = alphaPointOf(store.state.params);
     shelved = point.compound ?? ALPHA_COMPOUND;
     compoundLabel.title = from?.compound?.width === "range" ? RANGE_DROPPED : COMPOUND_TITLE;
@@ -797,8 +795,9 @@ export function createAlphaPad(
     draw();
   };
   open();
-  store.subscribe((state, prev) => {
+  store.watch(["mode", "alphaLock"], (state, prev) => {
     if (state.mode === "alpha" && prev.mode !== "alpha") open(prev.params);
+    else if (prev.mode === "alpha" && state.mode !== "alpha") drag?.reset();
     else if (state.alphaLock !== prev.alphaLock) lockBox.checked = state.alphaLock;
   });
 
@@ -881,7 +880,5 @@ export function createAlphaPad(
   attachPanel(plots, store, relayout);
   const observer = new ResizeObserver(relayout);
   for (const el of [row, probe, room]) observer.observe(el);
-  store.subscribe((state, prev) => {
-    if (state.mode !== prev.mode) relayout();
-  });
+  store.watch(["mode"], relayout);
 }

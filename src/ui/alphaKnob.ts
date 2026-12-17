@@ -20,17 +20,37 @@ export type Alphas = Pick<AlphaPoint, "alphaS" | "alphaL">;
 export const KEY_STEP = 1;
 export const SHIFT_KEY_STEP = 5;
 
-/**
- * The (α_s, α_l) at (x, y) in a pad `side` px square, from its top-left corner: α_s across from
- * −ALPHA_MAX at the left edge, α_l up from −ALPHA_MAX at the bottom, clamped into the square and
- * rounded to the knob's step.
- */
-export function alphasAt(x: number, y: number, side: number): Alphas {
+/** The (α_s, α_l) at (x, y) in a pad `side` px square, neither clamped nor rounded. */
+function rawAlphasAt(x: number, y: number, side: number): Alphas {
   const span = 2 * ALPHA_MAX;
+  return { alphaS: (x / side) * span - ALPHA_MAX, alphaL: ALPHA_MAX - (y / side) * span };
+}
+
+/**
+ * The (α_s, α_l) at (x, y) in a pad `side` px square, from its top-left corner, plus `offset`:
+ * α_s across from −ALPHA_MAX at the left edge, α_l up from −ALPHA_MAX at the bottom, clamped into
+ * the square and rounded to the knob's step.
+ */
+export function alphasAt(
+  x: number,
+  y: number,
+  side: number,
+  offset: Alphas = { alphaS: 0, alphaL: 0 },
+): Alphas {
+  const raw = rawAlphasAt(x, y, side);
   return {
-    alphaS: clampAlpha((x / side) * span - ALPHA_MAX),
-    alphaL: clampAlpha(ALPHA_MAX - (y / side) * span),
+    alphaS: clampAlpha(raw.alphaS + offset.alphaS),
+    alphaL: clampAlpha(raw.alphaL + offset.alphaL),
   };
+}
+
+/**
+ * The offset from (x, y) to `p` in α units, for a knob grabbed off-centre: kept in α, not in px,
+ * so that a resize mid-drag keeps the grab point (B22, plan §13.1).
+ */
+export function grabOffset(p: Alphas, x: number, y: number, side: number): Alphas {
+  const raw = rawAlphasAt(x, y, side);
+  return { alphaS: p.alphaS - raw.alphaS, alphaL: p.alphaL - raw.alphaL };
 }
 
 /** The (x, y) of `p` in a pad `side` px square, from its top-left corner. */

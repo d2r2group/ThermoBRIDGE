@@ -51,6 +51,17 @@ export function snapCut(
   return best;
 }
 
+/** `T` pulled onto the nearest of `targets` (K) within `tolerance` K of it, else `T` itself. */
+export function snapT(T: number, targets: readonly number[], tolerance: number): number {
+  let best = T;
+  let bestD = tolerance;
+  for (const t of targets) {
+    const d = Math.abs(t - T);
+    if (d <= bestD) [best, bestD] = [t, d];
+  }
+  return best;
+}
+
 /**
  * Lets the cut be dragged by `targets` inside `svg` and stepped from the keyboard on `handle`
  * (`attachAxisDrag`), with the offset in K. A drag is pulled slightly onto the T of an event

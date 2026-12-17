@@ -1,13 +1,23 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
-import { cutValue, diagram, expect, leverToggle, menu, plotArea, setCut, test } from "./fixtures";
+import {
+  coolRadio,
+  cutValue,
+  dgRadio,
+  diagram,
+  expect,
+  leverToggle,
+  menu,
+  plotArea,
+  setCut,
+  setWidth,
+  test,
+} from "./fixtures";
 
 // The cooling mode (plan §9 phase 23): the toggle's third segment, the path on the diagram with
 // its knob and X₀'s triangle, the slider row with Play and Restart, the cooling curve, the logo's
 // steps through the path events, Lever greyed out, and the link.
 
-const coolRadio = (page: Page) => page.getByRole("radio", { name: "Cooling" });
-const dgRadio = (page: Page) => page.getByRole("radio", { name: "Delta g M" });
 const coolKnob = (page: Page) => page.locator(".path-knob");
 const x0Handle = (page: Page) => page.locator(".x0-handle");
 const playButton = (page: Page) => page.locator(".cooling-play");
@@ -39,6 +49,18 @@ async function openCooling(page: Page, T = 700, X0 = 0.3) {
   await page.goto(`./#h;P,${T},${X0}`);
   await expect(page.locator("#app")).toHaveAttribute("data-mode", "cool");
   await expect(coolKnob(page)).toBeVisible();
+}
+
+/**
+ * Opens the cooling mode as `openCooling` does, with the page's clock faked and then held: from
+ * then on its time, and with it Play's frames, moves only by `runFor` and `fastForward`.
+ */
+async function openCoolingPaused(page: Page, T = 700, X0 = 0.3) {
+  const start = new Date("2026-01-01T00:00:00Z").getTime();
+  await page.clock.install({ time: start });
+  await openCooling(page, T, X0);
+  // An hour on, past whatever the page's start set going.
+  await page.clock.pauseAt(start + 3_600_000);
 }
 
 test("the toggle's third segment opens the mode, and switching back keeps T and X₀", async ({
@@ -78,7 +100,7 @@ test("the slider row tops the column, beside the plots or under them, as the cut
   page,
 }) => {
   for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+    await setWidth(page, width, 900);
     await openCooling(page);
     // The curve and the microstructure, in the slice panel's place at these sizes (phase 24).
     const plots = (await page.locator(".cooling-panels").boundingBox())!;
@@ -99,7 +121,7 @@ test("the slider row tops the column, beside the plots or under them, as the cut
 });
 
 test("the slider row's number field is as tall as Play and Restart", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
+  await setWidth(page, 1280, 720);
   await openCooling(page);
   const height = async (selector: string) =>
     (await page.locator(`.cooling-row ${selector}`).boundingBox())!.height;
@@ -236,6 +258,9 @@ async function setCoolT(page: Page, T: number) {
 }
 
 test("Play reaches the bottom, and a drag, a key or Pause stops it", async ({ page }) => {
+  // The page's clock runs as the real one, except where `runFor` hands Play 300 ms of frames at
+  // once, which move the point unless Play has stopped.
+  await page.clock.install();
   // From 350 K, the rest of the path takes under a second.
   await openCooling(page, 350);
   await playButton(page).click();
@@ -249,7 +274,7 @@ test("Play reaches the bottom, and a drag, a key or Pause stops it", async ({ pa
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(playButton(page)).toHaveAccessibleName("Play");
   const paused = await coolT(page);
-  await page.waitForTimeout(300);
+  await page.clock.runFor(300);
   expect(await coolT(page)).toBe(paused);
 
   // A key on the knob stops it.
@@ -265,7 +290,7 @@ test("Play reaches the bottom, and a drag, a key or Pause stops it", async ({ pa
   await drag(page, await centre(coolKnob(page)), 0, -30);
   await expect(playButton(page)).toHaveAccessibleName("Play");
   const dragged = await coolT(page);
-  await page.waitForTimeout(300);
+  await page.clock.runFor(300);
   expect(await coolT(page)).toBe(dragged);
 
   // Restart puts the point at the top without playing.
@@ -278,17 +303,47 @@ test("Play rests at the eutectic arrest, the dot moving along it while T holds",
   page,
 }) => {
   // Just above the eutectic (634.15 K) at X₀ = 0.3, whose arrest takes about 1.9 s of the 10 s.
-  await openCooling(page, 640);
+  // The page's clock is held, and Play's frames come only as `runFor` hands them out, so a slow
+  // machine cannot carry the point past the arrest.
+  await openCoolingPaused(page, 640);
   const dot = page.locator(".cooling-box .cooling-dot");
   await playButton(page).click();
-  await expect.poll(() => coolT(page)).toBeCloseTo(634.154, 2);
+  // One frame at a time, up to 3 s of them, until the point is on the arrest.
+  for (let k = 0; k < 180 && Math.abs((await coolT(page)) - 634.154) > 0.005; k++) {
+    await page.clock.runFor(16);
+  }
+  expect(await coolT(page)).toBeCloseTo(634.154, 2);
   const x1 = Number(await dot.getAttribute("cx"));
   const T1 = await coolT(page);
-  await page.waitForTimeout(300);
+  await page.clock.runFor(300);
   const x2 = Number(await dot.getAttribute("cx"));
   expect(await coolT(page)).toBe(T1);
   expect(x2).toBeGreaterThan(x1);
   await page.getByRole("button", { name: "Pause" }).click();
+});
+
+test("a frame long after the last, as on a tab's return, moves Play one capped step only", async ({
+  page,
+}) => {
+  await openCoolingPaused(page, 1500);
+  /** How far along the curve the point is, as a share of the curve's duration. */
+  const along = () =>
+    page.locator(".cooling-box .cooling-dot").evaluate((dot) => {
+      const frame = dot.parentElement!.querySelector<SVGGraphicsElement>(".frame")!;
+      return Number(dot.getAttribute("cx")) / frame.getBBox().width;
+    });
+  await playButton(page).click();
+  // About ten ordinary frames, 1.6 % of the 10 s path.
+  await page.clock.runFor(160);
+  const before = await along();
+  expect(before).toBeGreaterThan(0.01);
+  // One frame 20 s after the last: Play counts at most 100 ms of it, 1 % of the path.
+  await page.clock.fastForward(20_000);
+  const after = await along();
+  expect(after).toBeGreaterThan(before);
+  expect(after - before).toBeLessThanOrEqual(0.01 + 1e-9);
+  await expect(playButton(page)).toHaveAccessibleName("Pause");
+  expect(await coolT(page)).toBeGreaterThan(300);
 });
 
 test("c1 opens in the mode at X₀ = X_c, with one arrest at its melting point", async ({ page }) => {

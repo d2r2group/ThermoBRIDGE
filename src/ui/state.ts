@@ -138,6 +138,13 @@ export interface State {
 
 export type Listener = (state: Readonly<State>, prev: Readonly<State>) => void;
 
+/** Whether any of `keys` changed by reference from `prev` to `state`. */
+export const changed = (
+  state: Readonly<State>,
+  prev: Readonly<State>,
+  keys: readonly (keyof State)[],
+) => keys.some((k) => state[k] !== prev[k]);
+
 /**
  * The diagram of a system; throws for a system that does not pass `validate` (plan §2.2). The
  * scan `given` (from `checkSystem`) is used when it is this system's, so that Apply scans once.
@@ -285,6 +292,31 @@ export class Store {
   subscribe(listener: Listener): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /**
+   * Calls `fn` after a change in which one of `keys` changed by reference (R1, plan §13.1);
+   * returns a function that unsubscribes it.
+   */
+  watch(keys: readonly (keyof State)[], fn: Listener): () => void {
+    return this.subscribe((state, prev) => {
+      if (changed(state, prev, keys)) fn(state, prev);
+    });
+  }
+
+  /**
+   * Calls `fn(value, prev)` after a change in which `selector`'s value changed by `eq`; returns a
+   * function that unsubscribes it.
+   */
+  select<T>(
+    selector: (state: Readonly<State>) => T,
+    fn: (value: T, prev: T, state: Readonly<State>) => void,
+    eq: (a: T, b: T) => boolean = Object.is,
+  ): () => void {
+    return this.subscribe((state, prev) => {
+      const [value, before] = [selector(state), selector(prev)];
+      if (!eq(value, before)) fn(value, before, state);
+    });
   }
 
   /**

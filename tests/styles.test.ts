@@ -121,3 +121,13 @@ describe("header and layout breakpoints", () => {
     );
   });
 });
+
+describe("menu shadow (B25 f)", () => {
+  it("is a token, light on the dark theme, and no menu writes its own", () => {
+    expect(tokens(":root")["--menu-shadow"]).toMatch(/^rgb\(0 0 0 /);
+    expect(tokens(':root[data-theme="dark"]')["--menu-shadow"]).toMatch(/^rgb\(255 255 255 /);
+    for (const { name, css } of sheets) {
+      expect(css, name).not.toMatch(/box-shadow:[^;]*rgb\(/);
+    }
+  });
+});

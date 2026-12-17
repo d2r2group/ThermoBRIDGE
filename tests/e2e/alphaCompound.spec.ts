@@ -1,6 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 import { devices, type Page } from "@playwright/test";
-import { diagram, expect, menu, plotArea, test } from "./fixtures";
+import {
+  diagram,
+  dgRadio,
+  expect,
+  menu,
+  openAlpha,
+  plotArea,
+  setWidth,
+  test,
+  touchDrag,
+} from "./fixtures";
 
 // The α mode's line compound (plan §9 phase 19): the *Line Compound* box beside the lock above the pad, its three
 // sliders in the box's empty column (flat on a phone), their number fields in the side column; on a phone, in the pad's place behind a switch, the
@@ -18,13 +28,6 @@ const labels = (page: Page) =>
   diagram(page)
     .locator(".field-labels > text")
     .evaluateAll((els) => els.map((el) => el.textContent));
-
-async function openAlpha(page: Page, hash = "") {
-  await page.goto(`./${hash}`);
-  await expect(page.locator(".phase-diagram svg")).toBeVisible();
-  if (!hash.includes(";A")) await page.getByRole("radio", { name: "Alpha" }).check();
-  await expect(page.locator(".alpha-knob")).toBeVisible();
-}
 
 /** Types `v` into the side column's field `name` and applies it. */
 async function type(page: Page, name: string, v: number) {
@@ -90,7 +93,7 @@ test.describe("on a desktop", () => {
     await addCompound(page).check();
     await expect(xc(page)).toHaveAttribute("aria-valuetext", "A₂B₃, X_B = 0.600");
     // Leaving forgets it: the next visit starts from c1's again.
-    await page.getByRole("radio", { name: "Delta g M" }).check();
+    await dgRadio(page).check();
     await expect(page.locator(".system-label")).toHaveText("αₗ 0, αₛ +15, Tₘ,B 1200 K, A₂B₃");
   });
 
@@ -198,7 +201,7 @@ test.describe("on a desktop", () => {
     );
     await expect(compoundBox(page)).toBeHidden();
     // Nothing moved: the Δg^M mode gets c3 back.
-    await page.getByRole("radio", { name: "Delta g M" }).check();
+    await dgRadio(page).check();
     await expect(menu(page)).toHaveValue("c3");
   });
 
@@ -228,20 +231,6 @@ test.describe("on a desktop", () => {
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 });
-
-/** Drags one finger from (x, y) to (x + dx, y + dy) through real touch events. */
-async function touchDrag(page: Page, x: number, y: number, dx: number, dy: number) {
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", t: number) =>
-    cdp.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: type === "touchEnd" ? [] : [{ x: x + dx * t, y: y + dy * t, id: 1 }],
-    });
-  await touch("touchStart", 0);
-  for (let k = 1; k <= 6; k++) await touch("touchMove", k / 6);
-  await touch("touchEnd", 1);
-  await cdp.detach();
-}
 
 test.describe("at 900 × 700, with touch", () => {
   test.use({ viewport: { width: 900, height: 700 }, hasTouch: true });
@@ -415,11 +404,11 @@ test.describe("as the window narrows", () => {
   test.use({ isMobile: true, hasTouch: true });
 
   test("the fields stay in the box from 285 px up, and leave it only below", async ({ page }) => {
-    await page.setViewportSize({ width: 560, height: 900 });
+    await setWidth(page, 560, 900);
     await openAlpha(page);
     const fields = page.locator(".alpha-box-fields");
     for (let width = 560; width >= 250; width -= 15) {
-      await page.setViewportSize({ width, height: 900 });
+      await setWidth(page, width);
       if (width >= 285) {
         await expect(fields, `at ${width} px`).toBeVisible();
         const box = (await page.locator(".alpha-box").boundingBox())!;

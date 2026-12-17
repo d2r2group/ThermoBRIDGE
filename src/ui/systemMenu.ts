@@ -91,14 +91,5 @@ export function createSystemMenu(container: HTMLElement, store: Store, onCustom:
     sync();
   });
   // Every applied system, a preset or an edit, recomputes the diagram.
-  store.subscribe((state, prev) => {
-    if (
-      state.diagram !== prev.diagram ||
-      state.components !== prev.components ||
-      state.name !== prev.name ||
-      state.mode !== prev.mode
-    ) {
-      sync();
-    }
-  });
+  store.watch(["diagram", "components", "name", "mode"], sync);
 }

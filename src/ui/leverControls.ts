@@ -9,6 +9,7 @@ import { appendHtmlName } from "./compoundText";
 import { BALANCE, icon } from "./icons";
 import { leverOf, leverRows } from "./leverText";
 import type { Store } from "./state";
+import { uniqueId } from "./dom";
 
 /** What the Lever toggle's box says in the cooling mode, which greys it out. */
 export const TIE_ALWAYS_SHOWN = "The tie line is always shown here";
@@ -41,7 +42,7 @@ export function createLeverToggle(container: HTMLElement, store: Store): void {
     greyIn(button, box, title, { alpha: NOT_IN_ALPHA, cool: TIE_ALWAYS_SHOWN }, mode);
   };
   sync();
-  store.subscribe(sync);
+  store.watch(["showLever", "mode"], sync);
 }
 
 /** Appends "X" with a subscript `sub` in italic to `parent`, as the axis labels write it. */
@@ -52,8 +53,6 @@ function appendX(parent: HTMLElement, sub: string): void {
   s.textContent = sub;
   parent.append(x, s);
 }
-
-let nextId = 0;
 
 /**
  * The lever readout in the side column (plan §4 item 6), shown while the lever rule is on: X₀ with
@@ -73,7 +72,7 @@ export function createLeverReadout(container: HTMLElement, store: Store): void {
   range.min = "0";
   range.max = "1";
   range.step = "any";
-  range.id = `x0-range-${++nextId}`;
+  range.id = uniqueId("x0-range");
   range.setAttribute("aria-label", "Overall composition X₀, mole fraction of B");
   label.htmlFor = range.id;
   const number = document.createElement("input");
@@ -131,14 +130,5 @@ export function createLeverReadout(container: HTMLElement, store: Store): void {
     note.hidden = l.kind !== "invariant";
   };
   sync();
-  store.subscribe((state, prev) => {
-    if (
-      state.showLever !== prev.showLever ||
-      state.mode !== prev.mode ||
-      state.X0 !== prev.X0 ||
-      state.atCut !== prev.atCut ||
-      state.diagram !== prev.diagram
-    )
-      sync();
-  });
+  store.watch(["showLever", "mode", "X0", "atCut", "diagram"], sync);
 }

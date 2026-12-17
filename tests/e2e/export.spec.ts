@@ -4,7 +4,7 @@ import type { Browser, Page } from "@playwright/test";
 import { scan } from "../../src/physics/events";
 import { preset } from "../../src/physics/presets";
 import { unzip, type ZipRead } from "../zipReader";
-import { expect, leverToggle, test } from "./fixtures";
+import { alphaRadio, dgRadio, expect, leverToggle, open, test } from "./fixtures";
 
 // The TDB and figure exports (plan §9 phases 20–21): the row above the Parameters panel, the ZIP
 // each export downloads, the images' contents and sizes, the light theme, the α mode, which
@@ -13,12 +13,6 @@ import { expect, leverToggle, test } from "./fixtures";
 
 const tdbButton = (page: Page) => page.getByRole("button", { name: "TDB" });
 const figureButton = (page: Page) => page.getByRole("button", { name: "Figure" });
-const alphaRadio = (page: Page) => page.getByRole("radio", { name: "Alpha" });
-
-async function open(page: Page, hash = "") {
-  await page.goto(`./${hash}`);
-  await expect(page.locator(".phase-diagram svg")).toBeVisible();
-}
 
 /** The download that `act` starts: its name and bytes. */
 async function downloaded(page: Page, act: () => Promise<void>) {
@@ -484,7 +478,7 @@ test("in the α mode the export shows the system as the Δg^M mode would", async
   await expect(page.locator(".slice-panel svg")).toBeHidden();
 
   // The same files as after leaving the α mode.
-  await page.getByRole("radio", { name: "Delta g M" }).check();
+  await dgRadio(page).check();
   await expect(page.locator("#app")).toHaveAttribute("data-mode", "dg");
   const after = await exportTdb(page);
   expect(after.name).toBe(tdb.name);

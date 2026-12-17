@@ -347,7 +347,7 @@ header > .icon-button .icon,
   border: 1px solid var(--muted);
   border-radius: var(--radius);
   background: var(--bg);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  box-shadow: 0 2px 8px var(--menu-shadow);
 }
 
 .share-fallback p {

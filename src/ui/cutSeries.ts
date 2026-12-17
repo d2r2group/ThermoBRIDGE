@@ -3,7 +3,7 @@
 // and one at each invariant's and congruent point's own temperature. A band's cut sits
 // at its middle, so that it lies as far as it can from the cuts on either side. No DOM here.
 
-import { INVARIANT_KINDS, STEP, type DiagramEvent, type EventKind } from "../physics/events";
+import { isCongruent, isInvariant, STEP, type DiagramEvent } from "../physics/events";
 import type { PlotWindow } from "../physics/plotWindow";
 
 /** A cut of the series: inside a band, or on an invariant or a congruent point. */
@@ -15,17 +15,13 @@ export interface SeriesCut {
 /** A band narrower than this, K, gets no cut: its fields are those of a single scan step. */
 const MIN_BAND = STEP;
 
-/** The congruent points: a maximum or minimum of the liquid, or a solid transformation. */
-const CONGRUENT_KINDS: readonly EventKind[] = ["maximum", "minimum", "congruent"];
-
 /**
  * Whether the series cuts at `e`'s own T: an invariant, whose slice shows three phases at once, or
  * a congruent point inside the composition range, whose slice shows two phases touching at one
  * composition. A pure component's melting point (`melting`) is not one.
  */
 const cutAt = (e: DiagramEvent) =>
-  INVARIANT_KINDS.includes(e.kind) ||
-  (CONGRUENT_KINDS.includes(e.kind) && e.points.every((p) => p.X > 0 && p.X < 1));
+  isInvariant(e) || (isCongruent(e) && e.points.every((p) => p.X > 0 && p.X < 1));
 
 /**
  * The series' cuts in `window`, T decreasing. The bands are bounded by the window's edges and by

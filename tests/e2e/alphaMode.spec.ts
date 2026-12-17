@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import {
+  alphaRadio,
   applyButton,
+  dgRadio,
   diagram,
   expect,
   field,
@@ -16,8 +18,6 @@ import {
 // The α mode's page (plan §9 phase 16): the toggle, what it greys out and hides, the diagram's X
 // axis, the Parameters panel and the readout. The pad itself is phase 17's.
 
-const dgRadio = (page: Page) => page.getByRole("radio", { name: "Delta g M" });
-const alphaRadio = (page: Page) => page.getByRole("radio", { name: "Alpha" });
 /** The tick numbers under the diagram's X axis. */
 const xTickTexts = (page: Page) =>
   diagram(page)

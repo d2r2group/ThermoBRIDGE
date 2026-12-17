@@ -26,7 +26,8 @@ import {
 import { mixtureNames, type NameRules } from "../physics/fields";
 import { COMPOUND, LIQUID } from "../physics/gibbs";
 import { formatTemperature, pct } from "./format";
-import type { State, Store } from "./state";
+import { changed, type State, type Store } from "./state";
+import { uniqueId } from "./dom";
 
 /** The number of grains, and so of the Voronoi tiling's seeds. */
 export const SEEDS = 12;
@@ -701,7 +702,7 @@ export function createMicrostructure(box: HTMLElement, store: Store): MicroHandl
     return cells.family;
   };
   // A unique prefix for the lamellae's patterns, should the page hold more than one panel.
-  const prefix = `micro${Math.floor(Math.random() * 1e9).toString(36)}`;
+  const prefix = uniqueId("micro");
 
   const draw = (state: Readonly<State>, geometry: MicroGeometry = own) => {
     if (state.mode !== "cool" || geometry.side <= 0) return;
@@ -738,17 +739,10 @@ export function createMicrostructure(box: HTMLElement, store: Store): MicroHandl
 
   // While X₀ is dragged the square keeps its last grains, faded, and redraws on the release, as
   // each X₀ would reshuffle them.
-  store.subscribe((state, prev) => {
+  store.watch(["x0Moving", "mode", "cooling", "cut", "diagram"], (state, prev) => {
     svg.classed("held", state.x0Moving);
-    if (state.x0Moving && state.mode === prev.mode && state.diagram === prev.diagram) return;
-    if (
-      state.mode !== prev.mode ||
-      state.cooling !== prev.cooling ||
-      state.cut !== prev.cut ||
-      state.diagram !== prev.diagram ||
-      state.x0Moving !== prev.x0Moving
-    )
-      draw(state);
+    if (state.x0Moving && !changed(state, prev, ["mode", "diagram"])) return;
+    draw(state);
   });
 
   return {

@@ -205,6 +205,18 @@ describe("the cooling path in the store", () => {
   });
 });
 
+describe("X₀ next to a pure end (B11)", () => {
+  it("keeps the typed X₀ in the store and solves the path on 0", () => {
+    const store = new Store(preset("h"));
+    store.setMode("cool");
+    store.setX0(1e-9);
+    expect(store.state.X0).toBe(1e-9);
+    expect(store.state.cooling).not.toBeNull();
+    expect(store.state.cooling!.X0).toBe(1e-9);
+    expect(store.state.cooling!.path.X0).toBe(0);
+  });
+});
+
 describe("Play's time (setCoolTime)", () => {
   it("holds T at an arrest's T while its time passes, and setCut clears it", () => {
     const store = new Store(preset("h"));

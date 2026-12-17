@@ -193,9 +193,7 @@ export function createCoolingPanels(
   observer.observe(row);
   observer.observe(probe);
   observer.observe(room);
-  store.subscribe((state, prev) => {
-    if (state.mode !== prev.mode) update();
-  });
+  store.watch(["mode"], update);
   update();
   return { curve, micro };
 }

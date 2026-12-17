@@ -250,9 +250,21 @@ function linkNumber(x: number): string {
   return String(x).replace(/^(-?)0\./, "$1.");
 }
 
-/** A view value in a link (T* or X₀): 4 significant figures. */
+/** The significant figures of a view value in a link (T* or X₀). */
+const VIEW_FIGURES = 4;
+
+/** A view value in a link (T* or X₀): `VIEW_FIGURES` significant figures. */
 function linkView(x: number): string {
-  return linkNumber(Number(x.toPrecision(4)));
+  return linkNumber(Number(x.toPrecision(VIEW_FIGURES)));
+}
+
+/**
+ * Half the last digit of a linked T: how far the link may have rounded it, 0.05 K below 1000 K
+ * and 0.5 K from there (B13, plan §13.3 item 1).
+ */
+export function linkTolerance(T: number): number {
+  if (T === 0 || !Number.isFinite(T)) return 0;
+  return 0.5 * 10 ** (Math.floor(Math.log10(Math.abs(T))) + 1 - VIEW_FIGURES);
 }
 
 /** A decimal number as `String` writes it, or as typed, with or without the leading 0. */
@@ -349,6 +361,7 @@ function parseCool(part: string): Parsed<CoolTail> {
 function parseTail(parts: readonly string[]): Parsed<LinkTail | undefined> {
   if (parts.length === 0) return { ok: true, value: undefined };
   const has = (letter: string) => parts.some((part) => part.split(",")[0] === letter);
+  if (has("C")) return { ok: false, problem: "the compound must follow the system" };
   if (has("P")) {
     if (has("A")) return { ok: false, problem: "it has both the α mode and the cooling mode" };
     if (parts.length > 1) return { ok: false, problem: "it has both a view and the cooling mode" };

@@ -11,7 +11,7 @@ import { timeAt, type CoolingCurve } from "../physics/enthalpy";
 import type { PathEvent } from "../physics/path";
 import { AXIS_LABELS, setAxisLabel } from "./axisLabels";
 import { formatInvariantT, formatTemperature } from "./format";
-import { TICK_SPACING } from "./geometry";
+import { fixedOffset, TICK_SPACING } from "./geometry";
 import { pathEventText } from "./logo";
 import type { State, Store } from "./state";
 
@@ -123,6 +123,8 @@ export function createCoolingCurve(box: HTMLElement, store: Store): CurveHandle 
 
   const draw = (state: Readonly<State> = store.state, geometry: CurveGeometry = own) => {
     if (state.mode !== "cool" || geometry.width <= 0) return;
+    // A figure export passes its own geometry.
+    const exporting = geometry !== own;
     const { width, height, margin, ownAxis } = geometry;
     svg
       .attr("width", width + margin.left + margin.right)
@@ -131,7 +133,7 @@ export function createCoolingCurve(box: HTMLElement, store: Store): CurveHandle 
     frame.attr("d", `M0,0H${width}V${height}`);
     const y = scaleLinear().domain([state.window.Tmin, state.window.Tmax]).range([height, 0]);
     yAxis.call(
-      axisLeft(y)
+      fixedOffset(axisLeft(y), exporting)
         .ticks(Math.floor(height / TICK_SPACING))
         .tickFormat((v) => (ownAxis ? String(v) : ""))
         .tickSizeOuter(0),
@@ -210,16 +212,7 @@ export function createCoolingCurve(box: HTMLElement, store: Store): CurveHandle 
     );
   };
 
-  store.subscribe((state, prev) => {
-    if (
-      state.mode !== prev.mode ||
-      state.cooling !== prev.cooling ||
-      state.cut !== prev.cut ||
-      state.coolTime !== prev.coolTime ||
-      state.window !== prev.window
-    )
-      draw(state);
-  });
+  store.watch(["mode", "cooling", "cut", "coolTime", "window"], (state) => draw(state));
   void document.fonts?.ready.then(() => draw());
 
   return {

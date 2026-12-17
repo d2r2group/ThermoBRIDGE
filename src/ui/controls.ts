@@ -14,6 +14,7 @@ import { EYE, EYE_OFF, icon } from "./icons";
 import { leverOf, leverSentence, leverShown } from "./leverText";
 import { invariantText } from "./logo";
 import { labelsWait, type State, type Store } from "./state";
+import { uniqueId } from "./dom";
 
 /** The slider and number field that set T*. */
 export function createCutInput(container: HTMLElement, store: Store): void {
@@ -60,7 +61,7 @@ export function createCutInput(container: HTMLElement, store: Store): void {
     if (document.activeElement !== number) number.value = cut.toFixed(1);
   };
   sync();
-  store.subscribe(sync);
+  store.watch(["window", "cut"], sync);
 }
 
 /** The readout's heading: where the cut is, and that the positions are mole fractions of B. */
@@ -94,7 +95,7 @@ export function createMetastableToggle(container: HTMLElement, store: Store): vo
     eye.innerHTML = icon(shown ? EYE : EYE_OFF);
   };
   sync();
-  store.subscribe(sync);
+  store.watch(["showMetastable"], sync);
 }
 
 /** The Labels button's name for what it shows: "field names", "…and point names", "none". */
@@ -139,7 +140,7 @@ export function createLabelsToggle(container: HTMLElement, store: Store): void {
       "and temperatures, then those alone, then none";
   };
   sync();
-  store.subscribe(sync);
+  store.watch(["showFieldLabels", "showPointLabels"], sync);
 }
 
 /** One row of the readout: a field along the cut, from X_B `from` to `to`. */
@@ -234,26 +235,6 @@ export function createReadout(container: HTMLElement, store: Store): void {
   };
   sync();
   syncInvariants();
-  store.subscribe((state, prev) => {
-    if (
-      state.atCut !== prev.atCut ||
-      state.cut !== prev.cut ||
-      state.components !== prev.components ||
-      state.showLever !== prev.showLever ||
-      state.X0 !== prev.X0 ||
-      state.mode !== prev.mode
-    )
-      sync();
-    if (
-      state.diagram !== prev.diagram ||
-      state.mode !== prev.mode ||
-      state.alphaMoving !== prev.alphaMoving
-    )
-      syncInvariants();
-  });
-}
-
-let nextId = 0;
-function uniqueId(prefix: string): string {
-  return `${prefix}-${++nextId}`;
+  store.watch(["atCut", "cut", "components", "showLever", "X0", "mode"], sync);
+  store.watch(["diagram", "mode", "alphaMoving"], syncInvariants);
 }

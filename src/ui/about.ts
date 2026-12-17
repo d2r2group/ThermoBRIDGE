@@ -310,8 +310,11 @@ ${sections}`;
 function fillKeys(body: HTMLElement): void {
   for (const key of body.querySelectorAll<HTMLElement>(".about-key")) {
     const control = document.querySelector(key.dataset.selector!);
-    if (!control)
-      throw new Error(`ThermoBRIDGE: the About overlay found no ${key.dataset.selector}`);
+    // A missing control leaves its key empty rather than keep the overlay shut (B25 b).
+    if (!control) {
+      console.warn(`ThermoBRIDGE: the About overlay found no ${key.dataset.selector}`);
+      continue;
+    }
     const copy = control.cloneNode(true) as Element;
     const originals = [control, ...control.querySelectorAll("*")];
     [copy, ...copy.querySelectorAll("*")].forEach((el, k) => {

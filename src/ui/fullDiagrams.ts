@@ -39,6 +39,8 @@ export interface Channel {
 export interface FullDiagrams {
   /** Asks for the full diagram of `p` (rounded to the steps). */
   request(p: AlphaPoint): void;
+  /** Drops the request that waits, if any; the one with the channel still replies. */
+  drop(): void;
 }
 
 /**
@@ -69,6 +71,9 @@ export function createFullDiagrams(
       }
       running = true;
       channel.send(point);
+    },
+    drop() {
+      waiting = null;
     },
   };
 }

@@ -1,4 +1,4 @@
-import { cutValue, expect, handle, plotArea, test } from "./fixtures";
+import { cutValue, expect, handle, plotArea, setWidth, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./");
@@ -34,6 +34,28 @@ test("the handle pings until first used, marks a drag and rings while focused", 
 
   await page.reload();
   await expect(page.locator(".cut-handle-ping")).toHaveCount(1);
+});
+
+test("a right-button press on the cut, held and moved, starts no drag", async ({ page }) => {
+  const svg = page.locator(".phase-diagram svg");
+  const before = await cutValue(page);
+  const box = (await page.locator(".cut-line").boundingBox())!;
+  const x = box.x + box.width / 3;
+  const y = box.y + box.height / 2 + 15;
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(x + 40, y + 80, { steps: 6 });
+  await expect(svg).not.toHaveClass(/cut-dragging/);
+  await page.mouse.up({ button: "right" });
+  expect(await cutValue(page)).toBe(before);
+  // The handle still pings: it has not been used.
+  await expect(page.locator(".cut-handle-ping")).toHaveCount(1);
+  // The same press with the left button drags it.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 80, { steps: 6 });
+  await page.mouse.up();
+  expect(await cutValue(page)).toBeLessThan(before);
 });
 
 test("draws (h): its boundaries, the eutectic line and the axes with the component names", async ({
@@ -152,7 +174,7 @@ test("a resize during a drag keeps the grabbed temperature under the pointer", a
   await page.mouse.move(x, y);
   await page.mouse.down();
   // A shorter window, as when a phone rotates: the plots shrink to fit its height.
-  await page.setViewportSize({ width: 1280, height: 450 });
+  await setWidth(page, 1280, 450);
   await expect.poll(async () => (await plotArea(diagram)).height).toBeLessThan(area.height - 100);
   const resized = await plotArea(diagram);
   // The pointer over the grabbed temperature again: the cut is back where it was. An offset kept

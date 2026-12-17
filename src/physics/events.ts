@@ -17,24 +17,8 @@ import type { PlotWindow } from "./plotWindow";
 import { HullError, refineTie, signature, sliceHull, type Hull, type TieEnd } from "./hull";
 import { congruent, threePhase } from "./invariants";
 
-export type InvariantKind =
-  | "eutectic"
-  | "monotectic"
-  | "peritectic"
-  | "syntectic"
-  | "eutectoid"
-  | "monotectoid"
-  | "metatectic"
-  | "peritectoid";
-/**
- * The events. A congruent "minimum" or "maximum" involves the liquid; "congruent" is a solid
- * transformation, where S and the compound γ touch at one composition.
- */
-export type EventKind =
-  InvariantKind | "critical" | "minimum" | "maximum" | "congruent" | "melting";
-
 /** The three-phase events, each drawn as a horizontal line through its three phases. */
-export const INVARIANT_KINDS: readonly EventKind[] = [
+export const INVARIANT_KINDS = [
   "eutectic",
   "monotectic",
   "peritectic",
@@ -43,11 +27,30 @@ export const INVARIANT_KINDS: readonly EventKind[] = [
   "monotectoid",
   "metatectic",
   "peritectoid",
-] satisfies InvariantKind[];
+] as const;
+export type InvariantKind = (typeof INVARIANT_KINDS)[number];
+
+/**
+ * The congruent points: a "minimum" or "maximum" involves the liquid; "congruent" is a solid
+ * transformation, where S and the compound γ touch at one composition.
+ */
+export const CONGRUENT_KINDS = ["maximum", "minimum", "congruent"] as const;
+export type CongruentKind = (typeof CONGRUENT_KINDS)[number];
+
+/** The events. */
+export type EventKind = InvariantKind | CongruentKind | "critical" | "melting";
+
+/** Whether `e` is an invariant (a three-phase event). */
+export const isInvariant = (e: { kind: EventKind }): e is { kind: InvariantKind } =>
+  (INVARIANT_KINDS as readonly EventKind[]).includes(e.kind);
+
+/** Whether `e` is a congruent point. */
+export const isCongruent = (e: { kind: EventKind }): e is { kind: CongruentKind } =>
+  (CONGRUENT_KINDS as readonly EventKind[]).includes(e.kind);
 
 /** The invariants among `events`, in their order. */
 export function invariantsOf(events: readonly DiagramEvent[]): DiagramEvent[] {
-  return events.filter((e) => INVARIANT_KINDS.includes(e.kind));
+  return events.filter((e) => isInvariant(e));
 }
 
 /** A tie line's two ends at the event, X increasing. */

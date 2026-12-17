@@ -1,5 +1,5 @@
 import { devices, type Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, setWidth, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./");
@@ -112,7 +112,7 @@ test("a selection dragged from the body out onto the backdrop does not close it"
 });
 
 test("the body scrolls inside the dialog while the page stays put", async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 500 });
+  await setWidth(page, 1000, 500);
   await openDialog(page);
   const body = page.locator(".model-details .dialog-body");
   const box = (await dialog(page).boundingBox())!;

@@ -33,6 +33,11 @@ export interface AlphaDrag {
   move(p: AlphaPoint): void;
   /** Shows the full diagram of the last position as soon as it is there, without waiting. */
   release(): void;
+  /**
+   * Forgets the last position, its rest and the request waiting for the worker, so that a full
+   * diagram still on its way is only cached (B12): called on entering and leaving the α mode.
+   */
+  reset(): void;
 }
 
 export interface AlphaDragOptions {
@@ -106,5 +111,12 @@ export function createAlphaDrag(
       show(last, cache.get(last, true), true);
     },
     release: settle,
+    reset() {
+      if (timer !== null) timeouts.clear(timer);
+      timer = null;
+      last = null;
+      settled = false;
+      full.drop();
+    },
   };
 }

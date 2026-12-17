@@ -20,7 +20,7 @@ export function attachPanel(
   const showMetastable = () =>
     container.classList.toggle("hide-metastable", !store.state.showMetastable);
   showMetastable();
-  store.subscribe(showMetastable);
+  store.watch(["showMetastable"], showMetastable);
 
   let size: PlotSize = { width: 0, height: 0 };
   new ResizeObserver(([entry]) => {

@@ -2,7 +2,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, leverToggle, test } from "./fixtures";
+import { expect, leverToggle, setWidth, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./");
@@ -69,6 +69,24 @@ test("it opens a modal overlay that summarizes the app and explains each control
   expect(await dialog(page).locator("dd").count()).toBe(names.length);
 });
 
+test("a control missing from the page leaves its key empty and the overlay opens", async ({
+  page,
+}) => {
+  const warnings: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "warning") warnings.push(msg.text());
+  });
+  await page.locator(".model-details-button").evaluate((el) => el.remove());
+  await openButton(page).click();
+  await expect(dialog(page)).toBeVisible();
+  expect(await dialog(page).evaluate((el) => (el as HTMLDialogElement).open)).toBe(true);
+  // Its key is empty; the others hold their copies.
+  const key = dialog(page).locator('.about-key[data-selector=".model-details-button"]');
+  expect(await key.evaluate((el) => el.childElementCount)).toBe(0);
+  await expect(dialog(page).locator(".about-key .lever-toggle")).toHaveCount(1);
+  expect(warnings).toEqual(["ThermoBRIDGE: the About overlay found no .model-details-button"]);
+});
+
 test("the copies look like the controls, show their state and do nothing", async ({ page }) => {
   await leverToggle(page).click();
   await openButton(page).click();
@@ -128,7 +146,7 @@ test("the Play and Restart copies centre their icon on the label, as on the page
 });
 
 test("only its body scrolls, not the dialog around it", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
+  await setWidth(page, 1280, 600);
   await openButton(page).click();
   const about = page.locator(".about");
   expect(await about.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
@@ -144,7 +162,7 @@ test("Esc closes it and returns focus to the info button", async ({ page }) => {
 });
 
 test("on a phone it causes no sideways scroll", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
+  await setWidth(page, 375, 800);
   await openButton(page).click();
   await expect(dialog(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(

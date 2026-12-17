@@ -358,3 +358,45 @@ describe("createAlphaDrag", () => {
     expect(store.state.diagram).toBe(kept);
   });
 });
+
+describe("AlphaDrag.reset (B12)", () => {
+  it("leaves the store at Q when P's full diagram arrives after leaving the mode and re-entering at Q", () => {
+    const store = new Store(alphaSystem({ alphaS: 0, alphaL: 0, TmB: 1200, compound: null }));
+    const { channel, sent, reply } = fakeChannel();
+    const { timeouts, advance } = fakeTimeouts();
+    let active = true;
+    const drag = createAlphaDrag(store, {
+      cache: new AlphaCache(8),
+      timeouts,
+      channel,
+      active: () => active,
+    });
+    // Released at P = H, its full diagram still with the worker, and O waiting behind it.
+    drag.move(H);
+    drag.release();
+    expect(sent).toEqual([H]);
+    // Leave the mode, pick another system, and come back at Q = O.
+    active = false;
+    drag.reset();
+    store.setSystem(alphaSystem(O));
+    active = true;
+    drag.reset();
+    reply();
+    advance(SETTLE_MS);
+    expect(store.state.params.alphaL).toBe(10);
+    expect(store.state.params.alphaS).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  it("drops the request that waits", () => {
+    const { channel, sent, reply } = fakeChannel();
+    const done: AlphaPoint[] = [];
+    const full = createFullDiagrams((p) => done.push(p), channel);
+    full.request(H);
+    full.request(O);
+    full.drop();
+    reply();
+    expect(done).toEqual([H]);
+    expect(sent).toEqual([]);
+  });
+});

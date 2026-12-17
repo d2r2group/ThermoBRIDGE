@@ -60,7 +60,9 @@ export function attachAxisDrag({
   let drag: { pointerId: number; offset: number } | null = null;
 
   const onDown = (event: PointerEvent) => {
-    if (drag) return;
+    // The primary button only (touch and pen report 0): a right-click opens the context menu
+    // instead (B23).
+    if (drag || event.button !== 0) return;
     drag = { pointerId: event.pointerId, offset: value() - pointerValue(event) };
     svg.setPointerCapture(event.pointerId);
     svg.classList.add(draggingClass);

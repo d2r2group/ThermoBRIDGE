@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import { autoWindow } from "../src/physics/autoWindow";
 import { compoundPreset, preset, PRESETS, type PresetId } from "../src/physics/presets";
 import { alphaPointOf, alphaSystem } from "../src/ui/alphaPoint";
+import { markedPointsOf } from "../src/ui/diagram/eventMarkers";
+import { openLink } from "../src/ui/link";
 import { DEFAULT_COMPONENTS, Store } from "../src/ui/state";
+import type { SystemPanel } from "../src/ui/systemPanel";
 import { cleanComponent } from "../src/ui/systemFields";
 import {
   appliedSystem,
   cleanName,
   fileName,
+  linkTolerance,
   parseLink,
   parseSystemFile,
   toLink,
@@ -404,6 +408,8 @@ describe("share link", () => {
       ["#h;A,f", "its α mode is not A or A,l"],
       ["#h;A,l,1", "its α mode is not A or A,l"],
       ["#h;A,", "its α mode is not A or A,l"],
+      ["#h;P,700,.3;C,.5,-6,0,l", "the compound must follow the system"],
+      ["#h;T,700;C,.5,-6,0,l", "the compound must follow the system"],
     ];
     for (const [fragment, problem] of cases) {
       expect(parseLink(fragment), fragment).toEqual({ ok: false, problem });
@@ -456,5 +462,94 @@ describe("the α mode's link with a compound (plan §9 phase 19)", () => {
     expect(link).toMatch(/;C,[^;]*,l;A$/);
     expect(point.compound).toEqual({ Xc: 1 / 3, dhf: -7.5, dsf: 1 });
     expect(point).toEqual(alphaPointOf(store.state.params));
+  });
+});
+
+/** A Parameters panel that applies a system as Import does, or fails as one that is not valid. */
+function fakePanel(store: Store, valid = true) {
+  const log: string[] = [];
+  const panel: SystemPanel = {
+    open: () => log.push("open"),
+    importSystem: ({ name, components, params, window, auto }) => {
+      log.push(`import in ${store.state.mode}`);
+      if (valid) store.setSystem({ params, window }, { name, components, auto, resetCut: true });
+      return valid;
+    },
+    warn: (text) => log.push(`warn: ${text}`),
+  };
+  return { panel, log };
+}
+
+describe("openLink", () => {
+  it("rounds T to 4 figures, half a last digit being 0.05 K below 1000 K and 0.5 K from there", () => {
+    expect(linkTolerance(634.2)).toBeCloseTo(0.05, 12);
+    expect(linkTolerance(999.9)).toBeCloseTo(0.05, 12);
+    expect(linkTolerance(1000)).toBeCloseTo(0.5, 12);
+    expect(linkTolerance(1694)).toBeCloseTo(0.5, 12);
+  });
+
+  it.each(["h", "c8"] as const)(
+    "%s: a link's cut at each marked point opens on it exactly (B13)",
+    (id) => {
+      const store = new Store(preset(id));
+      const { panel } = fakePanel(store);
+      const points = markedPointsOf(store.state.diagram.scan.events);
+      if (id === "c8") expect(points.some((e) => e.T > 1000)).toBe(true);
+      for (const e of points) {
+        openLink(toLink(ofPreset(id), { cut: e.T }), panel, store);
+        expect(store.state.cut).toBe(e.T);
+      }
+    },
+  );
+
+  it.each([
+    ["h", 0.3],
+    ["c8", 0.6],
+  ] as const)("%s: a link's cooling point at each path event opens on it (B13)", (id, X0) => {
+    const store = new Store(preset(id));
+    const { panel } = fakePanel(store);
+    store.setX0(X0);
+    store.setMode("cool");
+    const events = store.state.cooling!.path.events;
+    if (id === "c8") expect(events.some((e) => e.T > 1000)).toBe(true);
+    for (const e of events) {
+      store.setCoolTime(store.state.cooling!.curve.duration / 2);
+      openLink(toLink(ofPreset(id), { cool: { T: e.T, X0 } }), panel, store);
+      expect(store.state.cut).toBe(e.T);
+      // At the arrest's start.
+      expect(store.state.coolTime).toBeNull();
+    }
+  });
+
+  it("leaves a cut just outside half the last digit where the link has it", () => {
+    const store = new Store(preset("h"));
+    const { panel } = fakePanel(store);
+    const Te = store.state.diagram.scan.events.find((e) => e.kind === "eutectic")!.T;
+    expect(Te).toBeCloseTo(634.154, 3);
+    openLink("#h;T,634.2", panel, store);
+    expect(store.state.cut).toBe(Te);
+    openLink("#h;T,634.1", panel, store);
+    expect(store.state.cut).toBe(634.1);
+    openLink("#h;P,634.1,.3", panel, store);
+    expect(store.state.cut).toBe(634.1);
+  });
+
+  it("keeps the mode and opens Parameters when the link's system does not apply (B19)", () => {
+    const store = new Store(preset("h"));
+    store.setMode("alpha");
+    const failing = fakePanel(store, false);
+    openLink("#h;A", failing.panel, store);
+    expect(store.state.mode).toBe("alpha");
+    expect(failing.log).toEqual([
+      "import in dg",
+      "warn: The link's system does not apply; the α mode keeps its system.",
+      "open",
+    ]);
+    // The cooling mode, left for a view's Δg^M: back, with the link's issues shown again.
+    store.setMode("cool");
+    const again = fakePanel(store, false);
+    openLink("#h;T,700", again.panel, store);
+    expect(store.state.mode).toBe("cool");
+    expect(again.log).toEqual(["import in dg", "import in cool", "open"]);
   });
 });

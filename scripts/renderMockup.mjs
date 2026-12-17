@@ -4,6 +4,8 @@
 // CSS and composited on a transparent background. Run `npm run build` and `npm run preview`
 // first, then `npm run mockup`.
 
+// @ts-check
+
 import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
@@ -33,6 +35,7 @@ const DEVICES = {
 
 const browser = await chromium.launch();
 
+/** @type {Record<string, string>} Each device's screenshot, as a data URL. */
 const shots = {};
 for (const [name, d] of Object.entries(DEVICES)) {
   const page = await browser.newPage({
@@ -49,6 +52,7 @@ for (const [name, d] of Object.entries(DEVICES)) {
   await page.close();
 }
 
+/** @param {string} d @param {number} size @param {string} color @param {number} width */
 const icon = (d, size = 20, color = "currentColor", width = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const BACK = '<path d="M15 5l-7 7 7 7"/>';
@@ -89,6 +93,7 @@ const phoneChrome = `<div class="iphone">
   <div class="bar"><span class="field">${AA}<span class="host">${icon(LOCK, 12, "#000", 2.4)}${HOST}</span>${icon(RELOAD, 17, "#000")}</span></div>
 </div>`;
 
+/** @param {keyof typeof DEVICES} name @param {string} chrome */
 const screen = (name, chrome) => {
   const d = DEVICES[name];
   return `<div class="native" style="width:${d.width}px;height:${d.height}px;zoom:${d.zoom}">${chrome}<img src="${shots[name]}" style="width:${d.width}px;height:${d.height - d.chrome}px"></div>`;

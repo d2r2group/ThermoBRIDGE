@@ -22,7 +22,8 @@ import {
 } from "../geometry";
 import { attachPanel, fitSvg, placeYLabel } from "../panel";
 import { RESIZE_MS, throttle } from "../schedule";
-import { labelsWait, type State, type Store } from "../state";
+import { changed, labelsWait, type State, type Store } from "../state";
+import { onResolutionChange } from "../dom";
 import { onThemeChange } from "../theme";
 import { createAlphaCaption } from "./alphaCaption";
 import type { Box } from "../fieldLabels";
@@ -219,34 +220,18 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
     drawLever(state, size);
   };
 
-  store.subscribe((state, prev) => {
+  // Each part redraws for its own keys, so that one patch that changes two of them redraws both
+  // (B20); `drawAll` redraws every part.
+  const ALL: (keyof State)[] = ["diagram", "components", "mode"];
+  const LABELLED: (keyof State)[] = ["alphaMoving", "showFieldLabels", "showPointLabels"];
+  const CUT: (keyof State)[] = ["cut", "atCut", "metastableAtCut"];
+  const LEVER: (keyof State)[] = [...CUT, "X0", "showLever", "cooling"];
+  store.watch([...ALL, ...LABELLED, ...LEVER], (state, prev) => {
     if (size.width === 0) return;
-    if (
-      state.diagram !== prev.diagram ||
-      state.components !== prev.components ||
-      state.mode !== prev.mode
-    )
-      drawAll();
-    else if (
-      state.alphaMoving !== prev.alphaMoving ||
-      state.showFieldLabels !== prev.showFieldLabels ||
-      state.showPointLabels !== prev.showPointLabels
-    )
-      drawLabelled(state);
-    else if (
-      state.cut !== prev.cut ||
-      state.atCut !== prev.atCut ||
-      state.metastableAtCut !== prev.metastableAtCut
-    ) {
-      drawCut(state, size);
-      drawLever(state, size);
-    } else if (
-      state.X0 !== prev.X0 ||
-      state.showLever !== prev.showLever ||
-      state.cooling !== prev.cooling
-    ) {
-      drawLever(state, size);
-    }
+    if (changed(state, prev, ALL)) return drawAll();
+    if (changed(state, prev, LABELLED)) drawLabelled(state);
+    if (changed(state, prev, CUT)) drawCut(state, size);
+    if (changed(state, prev, LEVER)) drawLever(state, size);
   });
 
   // While the window is being resized, the raster and the labels are redone at most every
@@ -257,10 +242,13 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
     redraw();
   });
 
-  // The region colours come from CSS, so a theme change repaints the bitmap.
-  onThemeChange(() => {
+  // The region colours come from CSS, so a theme change repaints the bitmap; so does a change of
+  // screen density, which sets its resolution.
+  const repaint = () => {
     if (size.width > 0) fields.paint(store.state, size);
-  });
+  };
+  onThemeChange(repaint);
+  onResolutionChange(repaint);
 
   // The bold values, the field labels, the points' names and both plots' Y-axis labels
   // are placed from their measured text, so once Lato has loaded (it swaps in for a fallback font)

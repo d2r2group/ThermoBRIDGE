@@ -10,7 +10,9 @@ import {
   handle,
   leverToggle,
   menu,
+  open as openPage,
   setWidth,
+  stubClipboard,
   test,
   warning,
   X0,
@@ -25,8 +27,7 @@ const picker = (page: Page) => page.locator('.parameters input[type="file"]');
 
 /** Opens the page (at `hash`, if given) and the Parameters panel. */
 async function open(page: Page, hash = "") {
-  await page.goto(`./${hash}`);
-  await expect(page.locator(".phase-diagram svg")).toBeVisible();
+  await openPage(page, hash);
   await page.locator(".parameters summary").click();
 }
 
@@ -63,17 +64,6 @@ async function applyCustom(page: Page) {
   await expect(selected(page)).toHaveText("My system");
 }
 
-/** Records what Share copies, with `navigator.share` taken away. */
-async function stubClipboard(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { copied: string[] };
-    w.copied = [];
-    Object.defineProperty(navigator, "share", { value: undefined });
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async (text: string) => void w.copied.push(text) },
-    });
-  });
-}
 const copied = (page: Page) =>
   page.evaluate(() => (window as unknown as { copied: string[] }).copied);
 
@@ -215,6 +205,17 @@ test("a malformed file shows a one-line warning and changes nothing", async ({ p
   await expect(field(page, "alphaS")).toHaveValue("20");
   await expect(nameField(page)).toHaveValue("Eutectic");
   await expect(menu(page)).toHaveValue("h");
+});
+
+test("a file that cannot be read is refused with a warning", async ({ page }) => {
+  await open(page);
+  // As a file moved or locked since it was picked: reading it fails.
+  await page.evaluate(() => {
+    Blob.prototype.text = () => Promise.reject(new DOMException("Gone", "NotReadableError"));
+  });
+  await importText(page, JSON.stringify({ name: "Unread" }));
+  await expect(warning(page)).toHaveText("Not a ThermoBRIDGE system file: it could not be read.");
+  await expect(nameField(page)).toHaveValue("Eutectic");
 });
 
 test("a file over 64 KB is refused before it is read", async ({ page }) => {

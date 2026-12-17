@@ -15,7 +15,7 @@ import logo from "../assets/logo.svg?raw";
 import type { DiagramEvent } from "../physics/events";
 import type { PathEvent } from "../physics/path";
 import { formatInvariantT } from "./format";
-import { nextInvariant, nextPathEvent, type Cooling, type Store } from "./state";
+import { nextInvariant, nextPathEvent, type Cooling, type State, type Store } from "./state";
 
 /** What the name's "BRIDGE" stands for, as the logo's tooltip and the About overlay spell it. */
 export const BRIDGE_MEANING = "Binary Regular-solution Interactive Diagram Generator for Education";
@@ -83,23 +83,25 @@ export function createLogo(container: HTMLElement, store: Store): void {
 
   // The tooltip spells out the name above what a click does; screen readers get only the latter,
   // as the button's description (the About overlay spells out the name for them).
-  const sync = () => {
-    const { diagram, cut, mode, cooling } = store.state;
+  // Selected, so that the cut's moves (each Play frame) touch the button only when the text does.
+  const view = ({ diagram, cut, mode, cooling }: Readonly<State>) => ({
     // The cooling mode always has somewhere to go: the next path event or the top.
-    const target =
-      mode === "alpha" ? null : mode === "cool" || nextInvariant(diagram.scan.events, cut);
-    const snap =
+    enabled:
+      mode === "alpha" ? false : mode === "cool" || !!nextInvariant(diagram.scan.events, cut),
+    snap:
       mode === "dg"
         ? snapTitle(diagram.scan.events, cut)
         : mode === "cool"
           ? coolingSnapTitle(cooling, cut)
-          : NO_SNAP_IN_ALPHA;
+          : NO_SNAP_IN_ALPHA,
+  });
+  const sync = ({ enabled, snap }: ReturnType<typeof view>) => {
     button.title = `ThermoBRIDGE: ${BRIDGE_MEANING}\n${snap}`;
     button.setAttribute("aria-description", snap);
     // Not `disabled`, which would also dim the logo.
-    if (target) button.removeAttribute("aria-disabled");
+    if (enabled) button.removeAttribute("aria-disabled");
     else button.setAttribute("aria-disabled", "true");
   };
-  sync();
-  store.subscribe(sync);
+  sync(view(store.state));
+  store.select(view, sync, (a, b) => a.enabled === b.enabled && a.snap === b.snap);
 }

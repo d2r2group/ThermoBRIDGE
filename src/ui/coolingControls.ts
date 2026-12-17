@@ -14,16 +14,17 @@ import { setLabel } from "./buttons";
 import { timeAt } from "../physics/enthalpy";
 import { PAUSE, PLAY, RESTART } from "./icons";
 import { coolingStart, type Store } from "./state";
+import { uniqueId } from "./dom";
 
 /** How long Play takes over the whole path, ms (§10.4 item 7). */
 export const PATH_MS = 10_000;
+/** The longest wall-clock step of one Play frame, ms. */
+export const MAX_STEP_MS = 100;
 /** The X₀ slider's step. */
 export const X0_STEP = 0.005;
 
 /** Keys that move focus or only modify another, which do not stop Play. */
 const PASSIVE_KEYS = new Set(["Tab", "Shift", "Control", "Alt", "Meta"]);
-
-let nextId = 0;
 
 /** The row's controls, for main.ts to stop Play from the diagram. */
 export interface CoolingControls {
@@ -50,7 +51,7 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   range.min = "0";
   range.max = "1";
   range.step = String(X0_STEP);
-  range.id = `cool-x0-range-${++nextId}`;
+  range.id = uniqueId("cool-x0-range");
   range.setAttribute("aria-label", "Overall composition X₀, mole fraction of B");
   label.htmlFor = range.id;
   const number = document.createElement("input");
@@ -125,7 +126,8 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   const step = (now: number) => {
     const curve = store.state.cooling?.curve;
     if (!curve) return stop();
-    time += ((now - last) / PATH_MS) * curve.duration;
+    // A hidden tab pauses the frames: on return, Play goes on from where it was (B16).
+    time += (Math.min(now - last, MAX_STEP_MS) / PATH_MS) * curve.duration;
     last = now;
     if (time >= curve.duration) {
       moveTo(curve.duration);
@@ -161,19 +163,10 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   };
   showPlay();
   sync();
-  store.subscribe((state, prev) => {
-    if (
-      !own &&
-      playing() &&
-      (state.mode !== "cool" ||
-        state.cut !== prev.cut ||
-        state.coolTime !== prev.coolTime ||
-        state.X0 !== prev.X0 ||
-        state.diagram !== prev.diagram)
-    )
-      stop();
-    if (state.X0 !== prev.X0 || state.cooling !== prev.cooling) sync();
+  store.watch(["mode", "cut", "coolTime", "X0", "diagram"], () => {
+    if (!own && playing()) stop();
   });
+  store.watch(["X0", "cooling"], sync);
 
   return {
     row,

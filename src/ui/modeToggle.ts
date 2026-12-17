@@ -4,6 +4,7 @@
 // (`#app[data-mode]`), which the styles use to hide what a mode does not use.
 
 import type { Mode, Store } from "./state";
+import { uniqueId } from "./dom";
 
 /** The segments, in order: the visible label (HTML), the spoken name and the tooltip. */
 export const MODES: readonly { mode: Mode; html: string; name: string; title: string }[] = [
@@ -27,15 +28,13 @@ export const MODES: readonly { mode: Mode; html: string; name: string; title: st
   },
 ];
 
-let nextId = 0;
-
 /** Appends the toggle to `header` and marks `app` with the mode. */
 export function createModeToggle(header: HTMLElement, app: HTMLElement, store: Store): void {
   const group = document.createElement("div");
   group.className = "mode-toggle";
   group.setAttribute("role", "radiogroup");
   group.setAttribute("aria-label", "Mode");
-  const groupName = `mode-${++nextId}`;
+  const groupName = uniqueId("mode");
   const radios = MODES.map(({ mode, html, name, title }) => {
     const option = document.createElement("label");
     option.title = title;
@@ -62,7 +61,5 @@ export function createModeToggle(header: HTMLElement, app: HTMLElement, store: S
     app.dataset.mode = mode;
   };
   sync();
-  store.subscribe((state, prev) => {
-    if (state.mode !== prev.mode) sync();
-  });
+  store.watch(["mode"], sync);
 }

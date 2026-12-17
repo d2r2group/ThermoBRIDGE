@@ -55,7 +55,15 @@ export function createFileActions(
       warn(`Not a ThermoBRIDGE system file: it is larger than ${MAX_FILE_BYTES / 1024} KB.`);
       return;
     }
-    const parsed = parseSystemFile(await file.text());
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      // A file that cannot be read (moved or locked since it was picked) is said so (B25 a).
+      warn("Not a ThermoBRIDGE system file: it could not be read.");
+      return;
+    }
+    const parsed = parseSystemFile(text);
     if (parsed.ok) importSystem(parsed.value);
     else warn(`Not a ThermoBRIDGE system file: ${parsed.problem}.`);
   };
