@@ -2,14 +2,16 @@
 // the panels sit beside it and the column moves below, otherwise at the top of the side column,
 // where the other modes keep their cut input (coolingLayout.ts moves it). It holds X₀'s slider and
 // number field, the lever readout's (valueInput.ts `createX0Input`), Play/Pause and Restart; a
-// drag of the slider holds the microstructure until the release (`State.x0Moving`). Play moves
-// the cooling point at the curve's own time, so that it rests at each arrest for as long as the
-// arrest lasts, the whole path in PATH_MS; it starts from the current T (from the top if T is at
-// the bottom), and stops at the bottom, on Pause, on a press or key on the diagram, on any move of
-// the point or X₀ that is not its own, and on a switch of mode. Restart puts the point at the top
-// without playing.
+// drag of the slider holds the microstructure until the release (`State.x0Moving`) and is pulled
+// slightly onto the invariants' compositions. Play moves the cooling point at the curve's own
+// time, so that it rests at each arrest for as long as the arrest lasts, the whole path in
+// PATH_MS; it starts from the current T (from the top if T is at the bottom), and stops at the
+// bottom, on Pause, on a press or key on the diagram, on any move of the point or X₀ that is not
+// its own, and on a switch of mode. Restart puts the point at the top without playing.
 
 import { setLabel } from "./buttons";
+import { invariantXs, snapX } from "./cutDrag";
+import { X0_MAGNET_PX } from "./geometry";
 import { timeAt } from "../physics/enthalpy";
 import { PAUSE, PLAY, RESTART } from "./icons";
 import { coolingStart, type Store } from "./state";
@@ -37,10 +39,18 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   row.className = "cooling-row";
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", "Cooling");
-  // A drag of the slider holds the microstructure until the release (`State.x0Moving`).
+  // A drag of the slider holds the microstructure until the release (`State.x0Moving`), and is
+  // pulled slightly onto the invariants' compositions, as the diagram's X₀ triangle is.
   const x0 = createX0Input(row, store, {
     idPrefix: "cool-x0-range",
     onHold: (held) => store.setX0Moving(held),
+    snap: (X, width) =>
+      snapX(
+        X,
+        invariantXs(store.state.diagram.scan.events, store.state.window),
+        width,
+        X0_MAGNET_PX,
+      ),
   });
   const play = document.createElement("button");
   play.type = "button";

@@ -107,6 +107,8 @@ export const LEVER_KNOB_R = 7;
 export const PRESET_MAGNET_PX = 6;
 /** How near a drag pulls the cut onto a marked point's temperature, CSS px: subtler. */
 export const CUT_MAGNET_PX = 2;
+/** How near a drag pulls X₀ onto an invariant's composition, CSS px: firmer than the cut's. */
+export const X0_MAGNET_PX = 5;
 /** The touching points' marker radius, CSS px (the event markers' sizes are in eventMarkers.ts). */
 export const MARKER_R = 3.5;
 

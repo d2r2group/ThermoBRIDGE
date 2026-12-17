@@ -4,12 +4,13 @@
 // the X axis at X₀. Dragging the line or the knob moves T only, never X₀ (§10.4 item 11), pulled
 // onto each path event's T as the cut is onto the marked points; ↑↓ on the knob step it, Home and
 // End go to the window's top and bottom. X₀ moves only with the triangle, dragged sideways or
-// stepped with ←→, and with the slider row's X₀ (coolingControls.ts). The tie line at T is the
-// lever layer's (leverLayer.ts), which the cooling mode always draws.
+// stepped with ←→, and with the slider row's X₀ (coolingControls.ts), both pulled slightly onto
+// the invariants' compositions. The tie line at T is the lever layer's (leverLayer.ts), which the
+// cooling mode always draws.
 
 import { tickStep } from "d3";
 import type { PlotWindow } from "../../physics/plotWindow";
-import { attachTDrag, attachX0Drag } from "../cutDrag";
+import { attachTDrag, attachX0Drag, invariantXs } from "../cutDrag";
 import { formatTemperature } from "../format";
 import { CUT_KNOB_R, HIT_BAND, xOf, yOf, type PlotSize } from "../geometry";
 import { HANDLE_GRIP } from "../icons";
@@ -110,6 +111,7 @@ export function createPathLayer(
   attachX0Drag(svg, x0Handle.node() as SVGGElement, store, size, {
     cls: "x0-dragging",
     onDrag: (dragging) => store.setX0Moving(dragging),
+    snapXs: () => invariantXs(store.state.diagram.scan.events, store.state.window),
   });
 
   return (state, size) => {

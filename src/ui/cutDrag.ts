@@ -5,9 +5,10 @@
 // ThermoBRIDGE has one cut, at T*, and no axis swap.
 
 import { tickStep } from "d3";
+import { isCongruent, isInvariant, type DiagramEvent } from "../physics/events";
 import type { PlotWindow } from "../physics/plotWindow";
 import { attachAxisDrag } from "./axisDrag";
-import { CUT_MAGNET_PX, TAt, yOf, type PlotSize } from "./geometry";
+import { CUT_MAGNET_PX, TAt, X0_MAGNET_PX, yOf, type PlotSize } from "./geometry";
 import type { Store } from "./state";
 
 /**
@@ -60,6 +61,32 @@ export function snapT(T: number, targets: readonly number[], tolerance: number):
     if (d <= bestD) [best, bestD] = [t, d];
   }
   return best;
+}
+
+/**
+ * `X` pulled onto the nearest of `targets` within `radius` px of it along a width of `width` px
+ * spanning 0 to 1, else `X` itself: the invariants' slight magnet for a drag of X₀.
+ */
+export function snapX(
+  X: number,
+  targets: readonly number[],
+  width: number,
+  radius: number,
+): number {
+  if (!(width > 0)) return X;
+  return snapT(X, targets, radius / width);
+}
+
+/**
+ * The compositions an X₀ drag is pulled onto: the three phases' of each invariant and those of the
+ * congruent points inside the composition range, for the events with T in `window`.
+ */
+export function invariantXs(events: readonly DiagramEvent[], window: PlotWindow): number[] {
+  return events
+    .filter((e) => e.T >= window.Tmin && e.T <= window.Tmax)
+    .filter((e) => isInvariant(e) || isCongruent(e))
+    .flatMap((e) => e.points.map((p) => p.X))
+    .filter((X) => X > 0 && X < 1);
 }
 
 /**
@@ -120,15 +147,19 @@ export function attachTDrag(
 
 /**
  * Lets X₀ be dragged along the X axis by `el` inside `svg` and stepped from the keyboard on it
- * (`attachAxisDrag`, `x0AfterKey`), with the offset in X; `onDrag` is told when a drag starts and
- * ends.
+ * (`attachAxisDrag`, `x0AfterKey`), with the offset in X, a drag pulled slightly onto `snapXs`
+ * if given (`snapX`); `onDrag` is told when a drag starts and ends.
  */
 export function attachX0Drag(
   svg: SVGSVGElement,
   el: SVGGElement,
   store: Store,
   size: () => PlotSize,
-  { cls, onDrag }: { cls: string; onDrag?: (dragging: boolean) => void },
+  {
+    cls,
+    onDrag,
+    snapXs,
+  }: { cls: string; onDrag?: (dragging: boolean) => void; snapXs?: () => readonly number[] },
 ): void {
   attachAxisDrag({
     svg,
@@ -139,6 +170,7 @@ export function attachX0Drag(
     value: () => store.state.X0,
     keyStep: x0AfterKey,
     onChange: (X) => store.setX0(X),
+    ...(snapXs ? { snap: (X: number) => snapX(X, snapXs(), size().width, X0_MAGNET_PX) } : {}),
     draggingClass: cls,
     ...(onDrag ? { onDrag } : {}),
   });

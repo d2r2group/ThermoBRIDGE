@@ -50,6 +50,11 @@ export interface ValueInputOptions {
   apply: (v: number) => void;
   /** Called with true while a pointer holds the range, and false when it is let go. */
   onHold?: (held: boolean) => void;
+  /**
+   * Applied to the range's value while a pointer drags it (not a key's or the field's), given the
+   * range's width, CSS px, for a slight magnet; none by default.
+   */
+  snap?: (v: number, width: number) => number;
 }
 
 export interface ValueInput {
@@ -91,8 +96,16 @@ export function createValueInput(container: HTMLElement, opts: ValueInputOptions
     number.setAttribute("aria-label", `${opts.ariaLabel}, typed value`);
     container.append(label, range, number);
     const r = range;
-    r.addEventListener("input", () => opts.apply(r.valueAsNumber));
-    if (opts.onHold) onHold(r, opts.onHold);
+    let held = false;
+    const snap = opts.snap;
+    r.addEventListener("input", () => {
+      const v = r.valueAsNumber;
+      opts.apply(held && snap ? snap(v, r.clientWidth) : v);
+    });
+    onHold(r, (h) => {
+      held = h;
+      opts.onHold?.(h);
+    });
   }
 
   // A value that is not a number shows the value again; one that is changed (clamped, rounded)
@@ -136,7 +149,11 @@ const formatX0 = (X0: number) => X0.toFixed(3);
 export function createX0Input(
   container: HTMLElement,
   store: Store,
-  opts: { idPrefix: string; onHold?: (held: boolean) => void },
+  opts: {
+    idPrefix: string;
+    onHold?: (held: boolean) => void;
+    snap?: (v: number, width: number) => number;
+  },
 ): ValueInput {
   return createValueInput(container, {
     label: "<i>X</i><sub>0</sub>",
@@ -150,5 +167,6 @@ export function createX0Input(
     read: () => store.state.X0,
     apply: (v) => store.setX0(v),
     ...(opts.onHold ? { onHold: opts.onHold } : {}),
+    ...(opts.snap ? { snap: opts.snap } : {}),
   });
 }
