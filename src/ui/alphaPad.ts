@@ -49,6 +49,12 @@ export const CANNOT_COMPUTE = "This system could not be computed";
 export const COMPOUND_TITLE = "Add a line compound, with sliders for its X_c, Δh_f and Δs_f";
 export const RANGE_DROPPED = "A compound with a range is not used in the α mode";
 
+/**
+ * The pad's side, CSS px, before the α mode first sizes it: drawn, so that the About overlay's copy
+ * shows a pad, while `side` stays 0 and keeps it from taking drags.
+ */
+const UNSIZED_SIDE = 160;
+
 export interface AlphaPadOptions {
   /** The drag's cache of diagrams; the `?timing` hook passes its own, which a test can stub. */
   cache?: AlphaCache;
@@ -205,7 +211,7 @@ export function createAlphaPad(
   };
 
   function draw() {
-    pad.draw(point, side);
+    pad.draw(point, side || UNSIZED_SIDE);
     tmb.show(point.TmB);
     const c = point.compound;
     compoundBox.checked = c !== null;
@@ -234,6 +240,7 @@ export function createAlphaPad(
     drawWarning();
     draw();
   };
+  pad.layout(UNSIZED_SIDE);
   open();
   store.watch(["mode", "alpha.lock"], (state, prev) => {
     if (state.mode === "alpha" && prev.mode !== "alpha") open(prev.params);

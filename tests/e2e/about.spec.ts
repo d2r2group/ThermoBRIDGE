@@ -170,6 +170,19 @@ test("on a phone it causes no sideways scroll", async ({ page }) => {
   );
 });
 
+test("the α pad's copy is drawn before the α mode has ever opened, also on a phone", async ({
+  page,
+}) => {
+  await setWidth(page, 375, 800);
+  await openButton(page).click();
+  const pad = dialog(page).locator(".about-key .alpha-pad svg");
+  await expect(pad).toHaveAttribute("viewBox", /^0 0 [1-9]\d*(\.\d+)? [1-9]\d*(\.\d+)?$/);
+  const knob = (await dialog(page).locator(".about-key .alpha-pad .alpha-knob").boundingBox())!;
+  const box = (await pad.boundingBox())!;
+  expect(knob.x).toBeGreaterThan(box.x);
+  expect(knob.x + knob.width).toBeLessThan(box.x + box.width);
+});
+
 test("it shows copies of the mode toggle, the α pad, the lock, the sliders and Line Compound", async ({
   page,
 }) => {

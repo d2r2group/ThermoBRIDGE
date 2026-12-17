@@ -411,12 +411,32 @@ class Builder {
         break;
       }
       case "monotectic": {
-        // The solid to its grains, the new liquid as droplets that keep their place.
+        // The solid to its grains, the new liquid to the liquid left. Where the reaction used up
+        // the matrix liquid, the droplets of the liquid left merge with the new into the matrix's
+        // place, so that the solid grows as grains in it rather than the droplets sit on the solid.
+        const matrix = takes.find((t) => this.constituents[t.constituent]!.kind === "liquid");
+        const spent =
+          matrix !== undefined &&
+          this.slots.every(
+            (s, k) => s.constituent !== matrix.constituent || this.amounts[k]! <= NOISE,
+          );
         for (const c of produced) {
-          const k = this.isLiquid(c.p)
-            ? this.liquidHome(c.p, T, kind, largest(takes))
-            : this.growth(c.p, T, kind);
-          this.add(k, c.p, c.d);
+          if (!this.isLiquid(c.p)) {
+            this.add(this.growth(c.p, T, kind), c.p, c.d);
+            continue;
+          }
+          if (!spent) {
+            this.add(this.liquidHome(c.p, T, kind, largest(takes)), c.p, c.d);
+            continue;
+          }
+          this.slots.forEach((s, k) => {
+            const host = this.constituents[s.constituent]!;
+            if (s.phase !== c.p || host.kind !== "droplets" || host.host !== matrix.constituent)
+              return;
+            this.add(matrix.constituent, c.p, this.amounts[k]!);
+            this.amounts[k] = 0;
+          });
+          this.add(matrix.constituent, c.p, c.d);
         }
         break;
       }

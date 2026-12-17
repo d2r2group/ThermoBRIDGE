@@ -160,12 +160,12 @@ describe("the key", () => {
     );
   });
 
-  it("keeps the L₂ droplets' darker teal after the monotectic has used up L₁", () => {
+  it("keeps L₂'s darker teal after the monotectic has used up L₁ and its droplets became the matrix", () => {
     const p = preset("e");
     const { l, rules } = ledgerOf(p, 0.5);
     const items = keyOf(l, constituentsAt(l, 900), rules);
-    const droplets = items.find((i) => i.text.endsWith("droplets"))!;
-    expect(droplets.tints).toEqual(["l2"]);
+    expect(items.some((i) => i.text.endsWith("droplets"))).toBe(false);
+    expect(items.find((i) => i.text === "liquid")!.tints).toEqual(["l2"]);
     expect(tintsOf(l, rules).size).toBe(l.phases.length);
   });
 
