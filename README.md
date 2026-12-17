@@ -5,11 +5,18 @@
   </picture>
 </h1>
 
+[![CI](https://github.com/d2r2group/ThermoBRIDGE/actions/workflows/thermobridge.yml/badge.svg?branch=main)](https://github.com/d2r2group/ThermoBRIDGE/actions/workflows/thermobridge.yml)
+[![App](https://img.shields.io/website?url=https%3A%2F%2Fthermobridge.d2r2group.com&label=app)](https://thermobridge.d2r2group.com/)
+[![License: MIT](https://img.shields.io/github/license/d2r2group/ThermoBRIDGE)](LICENSE)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white)
+
 ThermoBRIDGE (**B**inary **R**egular-solution **I**nteractive **D**iagram
 **G**enerator for **E**ducation) is an interactive $T$-$X$ phase diagram of a
 binary system A-B whose liquid and solid are regular solutions, optionally with
 an intermediate compound, with the Gibbs energy curves at one temperature
 plotted underneath, for teaching MATL7355.
+
+**Open the app: <https://thermobridge.d2r2group.com/>**
 
 ![ThermoBRIDGE on a phone, a tablet and a desktop](assets/mockup.png)
 
