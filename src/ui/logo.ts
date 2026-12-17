@@ -13,9 +13,11 @@
 import logoNarrow from "../assets/logo-narrow.svg?raw";
 import logo from "../assets/logo.svg?raw";
 import type { DiagramEvent } from "../physics/events";
-import type { PathEvent } from "../physics/path";
+import type { PathEvent, PathEventKind } from "../physics/path";
 import { formatInvariantT } from "./format";
-import { nextInvariant, nextPathEvent, type Cooling, type State, type Store } from "./state";
+import { nextInvariant, type State, type Store } from "./state";
+import { nextPathEvent } from "./modes/cool";
+import type { Cooling } from "../physics/diagram";
 
 /** What the name's "BRIDGE" stands for, as the logo's tooltip and the About overlay spell it. */
 export const BRIDGE_MEANING = "Binary Regular-solution Interactive Diagram Generator for Education";
@@ -40,9 +42,30 @@ export function snapTitle(events: readonly DiagramEvent[], cut: number): string 
     : "This system has no invariant to snap the cut to";
 }
 
+/** Each path event's name at the head of a line: the cooling curve's marks and arrests. */
+export const PATH_EVENT_NAMES: Readonly<Record<PathEventKind, string>> = {
+  eutectic: "Eutectic",
+  monotectic: "Monotectic",
+  peritectic: "Peritectic",
+  syntectic: "Syntectic",
+  eutectoid: "Eutectoid",
+  monotectoid: "Monotectoid",
+  metatectic: "Metatectic",
+  peritectoid: "Peritectoid",
+  maximum: "Maximum",
+  minimum: "Minimum",
+  congruent: "Congruent",
+  critical: "Critical",
+  melting: "Melting",
+  liquidus: "Liquidus",
+  solidus: "Solidus",
+  solvus: "Solvus",
+  binodal: "Binodal",
+};
+
 /** A path event by its name and temperature, "Eutectic, 634 K", "Liquidus, 1043 K". */
 export function pathEventText(e: PathEvent): string {
-  return `${e.kind[0]!.toUpperCase()}${e.kind.slice(1)}, ${formatInvariantT(e.T)}`;
+  return `${PATH_EVENT_NAMES[e.kind]}, ${formatInvariantT(e.T)}`;
 }
 
 /**
@@ -84,7 +107,7 @@ export function createLogo(container: HTMLElement, store: Store): void {
   // The tooltip spells out the name above what a click does; screen readers get only the latter,
   // as the button's description (the About overlay spells out the name for them).
   // Selected, so that the cut's moves (each Play frame) touch the button only when the text does.
-  const view = ({ diagram, cut, mode, cooling }: Readonly<State>) => ({
+  const view = ({ diagram, cut, mode, cool }: Readonly<State>) => ({
     // The cooling mode always has somewhere to go: the next path event or the top.
     enabled:
       mode === "alpha" ? false : mode === "cool" || !!nextInvariant(diagram.scan.events, cut),
@@ -92,7 +115,7 @@ export function createLogo(container: HTMLElement, store: Store): void {
       mode === "dg"
         ? snapTitle(diagram.scan.events, cut)
         : mode === "cool"
-          ? coolingSnapTitle(cooling, cut)
+          ? coolingSnapTitle(cool.path, cut)
           : NO_SNAP_IN_ALPHA,
   });
   const sync = ({ enabled, snap }: ReturnType<typeof view>) => {

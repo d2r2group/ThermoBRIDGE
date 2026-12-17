@@ -211,13 +211,56 @@ export function events(params: Params, window: PlotWindow) {
   return scan(params, window).events;
 }
 
+/** What `classify` knows of a change between two steps, for the solve of its kind. */
+interface Change {
+  params: Params;
+  a: Step;
+  b: Step;
+  /** The tie lines left of the change, the same on both sides. */
+  pre: number;
+  /** The tie lines the change moves, below and above. */
+  midLo: Pair[];
+  midHi: Pair[];
+  /** The middle of the bracket, K. */
+  Tg: number;
+}
+
+/** A change that adds tie lines on one side only: those, the side's hull, and whether below. */
+interface Extra {
+  pairs: Pair[];
+  hull: Hull;
+  below: boolean;
+}
+
 /**
  * The one event between two hulls less than BRACKET apart; throws an EventError when their
  * difference is not one recognised event.
  */
 function classify(params: Params, a: Step, b: Step): DiagramEvent {
-  // Tie lines the event does not touch have the same phases and nearly the same ends on both
-  // sides; matching by position as well keeps L + α from being taken for L + β.
+  const c = changeOf(params, a, b);
+  const { midLo, midHi } = c;
+  // An invariant: one tie line a+c on one side, a+b and b+c on the other.
+  if (midLo.length === 1 && midHi.length === 2) return invariantEvent(c, b);
+  if (midLo.length === 2 && midHi.length === 1) return invariantEvent(c, a);
+  const pairs = midLo.length === 0 ? midHi : midHi.length === 0 ? midLo : null;
+  if (!pairs) fail(c, "both sides change");
+  const below = midHi.length === 0;
+  const extra: Extra = { pairs, hull: below ? a.hull : b.hull, below };
+  if (pairs.length === 1) {
+    return pairs[0]![0] === pairs[0]![1] ? criticalEvent(c, extra) : meltingEvent(c, extra);
+  }
+  if (pairs.length === 2 && pairs[0]![0] === pairs[1]![1] && pairs[0]![1] === pairs[1]![0]) {
+    return congruentEvent(c, extra);
+  }
+  fail(c, "unknown pattern");
+}
+
+/**
+ * The tie lines the change between `a` and `b` moves. Tie lines it does not touch have the same
+ * phases and nearly the same ends on both sides; matching by position as well keeps L + α from
+ * being taken for L + β.
+ */
+function changeOf(params: Params, a: Step, b: Step): Change {
   const lo = pairsOf(a.hull);
   const hi = pairsOf(b.hull);
   const same = (k: number, l: number) => {
@@ -239,169 +282,170 @@ function classify(params: Params, a: Step, b: Step): DiagramEvent {
   ) {
     suf++;
   }
-  const midLo = lo.slice(pre, lo.length - suf);
-  const midHi = hi.slice(pre, hi.length - suf);
-  const Tg = 0.5 * (a.T + b.T);
-  // A declaration, not an arrow, so that its `never` narrows the values it guards.
-  function fail(why: string): never {
-    throw new EventError(`unclassified change at ${Tg.toFixed(3)} K (${why}): ${a.sig} → ${b.sig}`);
-  }
-
-  // The tie lines on each side at T, the ones the event moves replaced by `involved`.
-  const finish = (
-    kind: EventKind,
-    T: number,
-    points: TieEnd[],
-    involvedBelow: TieAt[],
-    involvedAbove: TieAt[],
-  ): DiagramEvent => {
-    const side = (h: Hull, mid: number, involved: TieAt[]): TieAt[] => {
-      const refined = (t: Hull["ties"][number]): TieAt => {
-        const [p, q] = t.ends;
-        const r = refineTie(phaseAt(params, p.phase, T), phaseAt(params, q.phase, T), p.X, q.X);
-        if (!r) throw new EventError(`tie line ${p.phase}+${q.phase} lost at ${T.toFixed(3)} K`);
-        return r.ends;
-      };
-      return [
-        ...h.ties.slice(0, pre).map(refined),
-        ...involved,
-        ...h.ties.slice(pre + mid).map(refined),
-      ];
-    };
-    return {
-      kind,
-      T,
-      points,
-      below: side(a.hull, midLo.length, involvedBelow),
-      above: side(b.hull, midHi.length, involvedAbove),
-      sigBelow: a.sig,
-      sigAbove: b.sig,
-    };
+  return {
+    params,
+    a,
+    b,
+    pre,
+    midLo: lo.slice(pre, lo.length - suf),
+    midHi: hi.slice(pre, hi.length - suf),
+    Tg: 0.5 * (a.T + b.T),
   };
+}
 
-  // An invariant: one tie line a+c on one side, a+b and b+c on the other.
-  const split =
-    midLo.length === 1 && midHi.length === 2
-      ? b
-      : midLo.length === 2 && midHi.length === 1
-        ? a
-        : null;
-  if (split) {
-    const two = split === a ? midLo : midHi;
-    const one = split === a ? midHi : midLo;
-    const [[pa, pb], [pb2, pc]] = two as [Pair, Pair];
-    if (pb !== pb2 || !samePair(one[0]!, [pa, pc])) fail("tie lines do not merge");
-    const t1 = split.hull.ties[pre]!;
-    const t2 = split.hull.ties[pre + 1]!;
-    const sol = threePhase(
-      params,
-      [pa, pb, pc],
-      [t1.ends[0].X, 0.5 * (t1.ends[1].X + t2.ends[0].X), t2.ends[1].X],
-      Tg,
-    );
-    if (
-      !sol ||
-      Math.abs(sol.T - Tg) > SOLVE_SLACK ||
-      !(sol.X[0] < sol.X[1] && sol.X[1] < sol.X[2])
-    ) {
-      fail("three-phase solve");
-    }
-    const { X, T } = sol;
-    const kind = invariantKind(pa, pb, pc, split === b);
-    if (!kind) fail(`no invariant has ${pb} between ${pa} and ${pc}`);
-    const points: TieEnd[] = [
-      { phase: pa, X: X[0] },
-      { phase: pb, X: X[1] },
-      { phase: pc, X: X[2] },
+/** Throws the EventError of a change that is not one recognised event. */
+function fail({ a, b, Tg }: Change, why: string): never {
+  throw new EventError(`unclassified change at ${Tg.toFixed(3)} K (${why}): ${a.sig} → ${b.sig}`);
+}
+
+/** The event at T, with the tie lines on each side at T, those it moves replaced by `involved`. */
+function finish(
+  { params, a, b, pre, midLo, midHi }: Change,
+  kind: EventKind,
+  T: number,
+  points: TieEnd[],
+  involvedBelow: TieAt[],
+  involvedAbove: TieAt[],
+): DiagramEvent {
+  const side = (h: Hull, mid: number, involved: TieAt[]): TieAt[] => {
+    const refined = (t: Hull["ties"][number]): TieAt => {
+      const [p, q] = t.ends;
+      const r = refineTie(phaseAt(params, p.phase, T), phaseAt(params, q.phase, T), p.X, q.X);
+      if (!r) throw new EventError(`tie line ${p.phase}+${q.phase} lost at ${T.toFixed(3)} K`);
+      return r.ends;
+    };
+    return [
+      ...h.ties.slice(0, pre).map(refined),
+      ...involved,
+      ...h.ties.slice(pre + mid).map(refined),
     ];
-    const splitTies: TieAt[] = [
-      [points[0]!, points[1]!],
-      [points[1]!, points[2]!],
-    ];
-    const merged: TieAt[] = [[points[0]!, points[2]!]];
-    return split === a
-      ? finish(kind, T, points, splitTies, merged)
-      : finish(kind, T, points, merged, splitTies);
+  };
+  return {
+    kind,
+    T,
+    points,
+    below: side(a.hull, midLo.length, involvedBelow),
+    above: side(b.hull, midHi.length, involvedAbove),
+    sigBelow: a.sig,
+    sigAbove: b.sig,
+  };
+}
+
+/** An event found only on one side, `extra`'s, finished with `ties` there. */
+const oneSided = (
+  c: Change,
+  { below }: Extra,
+  kind: EventKind,
+  T: number,
+  points: TieEnd[],
+  ties: TieAt[],
+) => (below ? finish(c, kind, T, points, ties, []) : finish(c, kind, T, points, [], ties));
+
+/** An invariant, from the side `split` where the one tie line a+c is two, a+b and b+c. */
+function invariantEvent(c: Change, split: Step): DiagramEvent {
+  const { params, a, b, pre, midLo, midHi, Tg } = c;
+  const two = split === a ? midLo : midHi;
+  const one = split === a ? midHi : midLo;
+  const [[pa, pb], [pb2, pc]] = two as [Pair, Pair];
+  if (pb !== pb2 || !samePair(one[0]!, [pa, pc])) fail(c, "tie lines do not merge");
+  const t1 = split.hull.ties[pre]!;
+  const t2 = split.hull.ties[pre + 1]!;
+  const sol = threePhase(
+    params,
+    [pa, pb, pc],
+    [t1.ends[0].X, 0.5 * (t1.ends[1].X + t2.ends[0].X), t2.ends[1].X],
+    Tg,
+  );
+  if (!sol || Math.abs(sol.T - Tg) > SOLVE_SLACK || !(sol.X[0] < sol.X[1] && sol.X[1] < sol.X[2])) {
+    fail(c, "three-phase solve");
   }
+  const { X, T } = sol;
+  const kind = invariantKind(pa, pb, pc, split === b);
+  if (!kind) fail(c, `no invariant has ${pb} between ${pa} and ${pc}`);
+  const points: TieEnd[] = [
+    { phase: pa, X: X[0] },
+    { phase: pb, X: X[1] },
+    { phase: pc, X: X[2] },
+  ];
+  const splitTies: TieAt[] = [
+    [points[0]!, points[1]!],
+    [points[1]!, points[2]!],
+  ];
+  const merged: TieAt[] = [[points[0]!, points[2]!]];
+  return split === a
+    ? finish(c, kind, T, points, splitTies, merged)
+    : finish(c, kind, T, points, merged, splitTies);
+}
 
-  const extra = midLo.length === 0 ? midHi : midHi.length === 0 ? midLo : null;
-  const extraBelow = midHi.length === 0;
-  if (!extra) return fail("both sides change");
-  const extraHull = extraBelow ? a.hull : b.hull;
+/** A critical point: a gap within one phase closes. */
+function criticalEvent(c: Change, extra: Extra): DiagramEvent {
+  const phase = extra.pairs[0]![0];
+  const Tc = criticalT(curveAt(c.params, phase, c.Tg).alpha);
+  if (!extra.below || Math.abs(Tc - c.Tg) > CLOSED_FORM_SLACK)
+    fail(c, "gap does not close upwards");
+  const top: TieEnd = { phase, X: 0.5 };
+  return oneSided(c, extra, "critical", Tc, [top], [[top, top]]);
+}
 
-  // A critical point: a gap within one phase closes.
-  if (extra.length === 1 && extra[0]![0] === extra[0]![1]) {
-    const phase = extra[0]![0];
-    const Tc = criticalT(curveAt(params, phase, Tg).alpha);
-    if (!extraBelow || Math.abs(Tc - Tg) > CLOSED_FORM_SLACK) fail("gap does not close upwards");
-    const top: TieEnd = { phase, X: 0.5 };
-    return extraBelow
-      ? finish("critical", Tc, [top], [[top, top]], [])
-      : finish("critical", Tc, [top], [], [[top, top]]);
-  }
+/** A pure component's melting point: an L + S tie line shrinks into X = 0 or 1. */
+function meltingEvent(c: Change, extra: Extra): DiagramEvent {
+  const tie = extra.hull.ties[c.pre]!;
+  const atA = tie.ends[1].X < 0.5;
+  const Tm = atA ? c.params.TmA : c.params.TmB;
+  if (Math.abs(Tm - c.Tg) > CLOSED_FORM_SLACK) fail(c, "melting point away from T_m");
+  const X = atA ? 0 : 1;
+  const ends: TieAt = [
+    { phase: tie.ends[0].phase, X },
+    { phase: tie.ends[1].phase, X },
+  ];
+  return oneSided(c, extra, "melting", Tm, ends, [ends]);
+}
 
-  // A pure component's melting point: an L + S tie line shrinks into X = 0 or 1.
-  if (extra.length === 1) {
-    const tie = extraHull.ties[pre]!;
-    const atA = tie.ends[1].X < 0.5;
-    const Tm = atA ? params.TmA : params.TmB;
-    if (Math.abs(Tm - Tg) > CLOSED_FORM_SLACK) fail("melting point away from T_m");
-    const X = atA ? 0 : 1;
-    const ends: TieAt = [
-      { phase: tie.ends[0].phase, X },
-      { phase: tie.ends[1].phase, X },
-    ];
-    return extraBelow
-      ? finish("melting", Tm, ends, [ends], [])
-      : finish("melting", Tm, ends, [], [ends]);
-  }
-
-  // A congruent point: p + q and q + p shrink to one point. With liquid in the middle, a minimum
-  // (the liquid appears on heating); with liquid outside, a maximum (the middle phase melts);
-  // without liquid, a congruent transformation, where the middle phase forms out of the outer on
-  // cooling or, with a positive formation entropy, on heating.
-  if (extra.length === 2 && extra[0]![0] === extra[1]![1] && extra[0]![1] === extra[1]![0]) {
-    const [outer, middle] = extra[0]!;
-    const kind =
-      middle === LIQUID
-        ? extraBelow
-          ? null
-          : "minimum"
-        : outer !== LIQUID
-          ? "congruent"
-          : extraBelow
-            ? "maximum"
-            : null;
-    if (!kind) fail("congruent point of the wrong sense");
-    const t1 = extraHull.ties[pre]!;
-    const t2 = extraHull.ties[pre + 1]!;
-    const sol = congruent(params, [outer, middle], 0.5 * (t1.ends[1].X + t2.ends[0].X), Tg);
-    if (!sol || Math.abs(sol.T - Tg) > SOLVE_SLACK) fail("congruent solve");
-    const { X, T } = sol;
-    const [p, q]: [TieEnd, TieEnd] =
-      middle === LIQUID
-        ? [
-            { phase: middle, X },
-            { phase: outer, X },
-          ]
-        : [
-            { phase: outer, X },
-            { phase: middle, X },
-          ];
-    const ties: TieAt[] = [
-      [
-        { phase: extra[0]![0], X },
-        { phase: middle, X },
-      ],
-      [
-        { phase: middle, X },
-        { phase: extra[0]![0], X },
-      ],
-    ];
-    return extraBelow ? finish(kind, T, [p, q], ties, []) : finish(kind, T, [p, q], [], ties);
-  }
-
-  return fail("unknown pattern");
+/**
+ * A congruent point: p + q and q + p shrink to one point. With liquid in the middle, a minimum
+ * (the liquid appears on heating); with liquid outside, a maximum (the middle phase melts);
+ * without liquid, a congruent transformation, where the middle phase forms out of the outer on
+ * cooling or, with a positive formation entropy, on heating.
+ */
+function congruentEvent(c: Change, extra: Extra): DiagramEvent {
+  const [outer, middle] = extra.pairs[0]!;
+  const kind =
+    middle === LIQUID
+      ? extra.below
+        ? null
+        : "minimum"
+      : outer !== LIQUID
+        ? "congruent"
+        : extra.below
+          ? "maximum"
+          : null;
+  if (!kind) fail(c, "congruent point of the wrong sense");
+  const t1 = extra.hull.ties[c.pre]!;
+  const t2 = extra.hull.ties[c.pre + 1]!;
+  const sol = congruent(c.params, [outer, middle], 0.5 * (t1.ends[1].X + t2.ends[0].X), c.Tg);
+  if (!sol || Math.abs(sol.T - c.Tg) > SOLVE_SLACK) fail(c, "congruent solve");
+  const { X, T } = sol;
+  const [p, q]: [TieEnd, TieEnd] =
+    middle === LIQUID
+      ? [
+          { phase: middle, X },
+          { phase: outer, X },
+        ]
+      : [
+          { phase: outer, X },
+          { phase: middle, X },
+        ];
+  const ties: TieAt[] = [
+    [
+      { phase: outer, X },
+      { phase: middle, X },
+    ],
+    [
+      { phase: middle, X },
+      { phase: outer, X },
+    ],
+  ];
+  return oneSided(c, extra, kind, T, [p, q], ties);
 }
 
 /**

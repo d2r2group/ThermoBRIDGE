@@ -13,9 +13,10 @@ import { autoWindow } from "../src/physics/autoWindow";
 import { constituentsAt, ledger } from "../src/physics/constituents";
 import { coolingCurve, temperatureAt } from "../src/physics/enthalpy";
 import { coolingPath } from "../src/physics/path";
-import { cellsOf, layoutMicro } from "../src/ui/microstructure";
+import { cellsOf } from "../src/ui/micro/geometry";
+import { layoutMicro } from "../src/ui/micro/layout";
 import { MAX_DPR, rowHulls } from "../src/ui/regions";
-import { computeDiagram } from "../src/ui/state";
+import { computeDiagram } from "../src/physics/diagram";
 import { prepareSystem } from "../src/ui/systemFields";
 import { AlphaCache, computeAlpha } from "../src/ui/alphaCache";
 import {

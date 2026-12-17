@@ -3,10 +3,9 @@
 // every step is the same field; its ends at the events come from the exact solves. `bands` keeps
 // them band by band, for the figure export's field areas (§9 phase 21); `boundaries` flattens them.
 
-import type { Params, PhaseId } from "./gibbs";
+import type { PhaseId } from "./gibbs";
 import { sliceHull } from "./hull";
-import type { PlotWindow } from "./plotWindow";
-import { EventError, scan as scanWindow, type Scan, type TieAt } from "./events";
+import { EventError, type Scan, type TieAt } from "./events";
 
 /** A point of a boundary, (X_B, T). */
 export interface BoundaryPoint {
@@ -48,12 +47,8 @@ export interface Band {
 const EDGE = 1e-9;
 
 /** The bands of the window, T increasing. */
-export function bands(
-  params: Params,
-  window: PlotWindow,
-  scanned: Scan = scanWindow(params, window),
-): Band[] {
-  const { steps, events } = scanned;
+export function bands(scanned: Scan): Band[] {
+  const { params, steps, events, window } = scanned;
   const tiesOf = (k: number): TieAt[] => steps[k]!.hull.ties.map((t) => t.ends);
   const edges = [window.Tmin, ...events.map((e) => e.T), window.Tmax];
   const out: Band[] = [];
@@ -93,12 +88,8 @@ export function bands(
 }
 
 /** The boundaries of the window: each band's tie lines, left end then right, T increasing. */
-export function boundaries(
-  params: Params,
-  window: PlotWindow,
-  scanned: Scan = scanWindow(params, window),
-): Boundary[] {
-  return bands(params, window, scanned).flatMap((band) =>
+export function boundaries(scanned: Scan): Boundary[] {
+  return bands(scanned).flatMap((band) =>
     band.ties.flatMap(({ phases, left, right }) => [
       { phases, side: 0 as const, points: left },
       { phases, side: 1 as const, points: right },

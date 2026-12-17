@@ -18,6 +18,7 @@
 
 import { LIQUID, type PhaseId } from "./gibbs";
 import type { TieEnd } from "./hull";
+import type { PhaseShare } from "./lever";
 import type { CoolingPath, PathEvent, PathEventKind, PathPoint } from "./path";
 
 const KINDS = [
@@ -78,13 +79,8 @@ export interface Ledger {
  */
 const NOISE = 1e-12;
 
-/** A phase of the current mixture: its ledger phase and its state. */
-interface Current {
-  id: number;
-  phase: PhaseId;
-  X: number;
-  f: number;
-}
+/** A phase of a mixture with the id of its ledger phase. */
+export type LedgerShare = PhaseShare & { id: number };
 
 /** An amount taken from a constituent. */
 interface Take {
@@ -101,7 +97,7 @@ class Builder {
   #slotOf = new Map<string, number>();
   amounts: number[] = [];
   rows: LedgerRow[] = [];
-  current: Current[] = [];
+  current: LedgerShare[] = [];
 
   phaseOf(id: number): PhaseId {
     return this.phases[id]!.phase;
@@ -226,7 +222,7 @@ class Builder {
   }
 
   /** The current mixture's phases mapped onto ledger phases, new ones made for the rest. */
-  assign(point: PathPoint, anchors: readonly TieEnd[] | null): Current[] {
+  assign(point: PathPoint, anchors: readonly TieEnd[] | null): LedgerShare[] {
     const prev = this.current;
     // At an invariant each phase is one of its three points; elsewhere the nearest in X.
     const anchor = (phase: PhaseId, X: number) => {
@@ -268,7 +264,7 @@ class Builder {
   }
 
   /** Each ledger phase's change from the current mixture to `next`. */
-  changes(next: Current[]): { p: number; d: number }[] {
+  changes(next: LedgerShare[]): { p: number; d: number }[] {
     const d = new Map<number, number>();
     for (const c of this.current) d.set(c.id, -c.f);
     for (const c of next) d.set(c.id, (d.get(c.id) ?? 0) + c.f);
@@ -461,10 +457,10 @@ export function ledger(path: CoolingPath): Ledger {
   return { phases: b.phases, constituents: b.constituents, slots: b.slots, rows: b.rows };
 }
 
-/** A constituent at one T, with the amount of each of its phases there. */
+/** A constituent at one T, with each of its phases there and its share of the whole. */
 export interface ConstituentAt {
   constituent: Constituent;
-  phases: { phase: LedgerPhase; X: number; amount: number }[];
+  phases: LedgerShare[];
   /** Its share of the whole. */
   total: number;
 }
@@ -494,7 +490,7 @@ export function constituentsAt(l: Ledger, T: number): ConstituentAt[] {
       c = { constituent: l.constituents[s.constituent]!, phases: [], total: 0 };
       out.set(s.constituent, c);
     }
-    c.phases.push({ phase: l.phases[s.phase]!, X, amount });
+    c.phases.push({ id: s.phase, phase: l.phases[s.phase]!.phase, X, f: amount });
     c.total += amount;
   });
   return [...out.values()];

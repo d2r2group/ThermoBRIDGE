@@ -30,7 +30,7 @@ export function createAlphaCaption(
   const lines = [0, 1, 2].map((k) =>
     group
       .append<SVGTextElement>("text")
-      .attr("class", "alpha-summary")
+      .attr("class", "alpha-summary halo-text")
       .attr("x", SUMMARY_X)
       .attr("y", SUMMARY_Y + k * LINE_GAP)
       .node()!,

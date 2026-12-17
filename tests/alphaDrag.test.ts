@@ -14,7 +14,8 @@ import {
   type Channel,
   type Reply,
 } from "../src/ui/fullDiagrams";
-import { isPreview, labelsWait, Store } from "../src/ui/state";
+import { labelsWait, Store } from "../src/ui/state";
+import { isPreview } from "../src/physics/diagram";
 
 /** A position that cannot be computed: T_m,B = T_m,A (phase 15's probe). */
 const REJECTED: AlphaPoint = { alphaS: 0, alphaL: 0, TmB: 800, compound: null };

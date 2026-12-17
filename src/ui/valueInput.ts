@@ -7,6 +7,7 @@
 // let go anywhere.
 
 import { uniqueId } from "./dom";
+import { formatX0 } from "./format";
 import type { Store } from "./state";
 
 /** Calls `cb(true)` when a pointer goes down on `el`, and `cb(false)` when it is let go anywhere. */
@@ -138,9 +139,6 @@ export function createValueInput(container: HTMLElement, opts: ValueInputOptions
   sync();
   return { label, range, number, sync };
 }
-
-/** X₀ to three places, as its rows show it. */
-const formatX0 = (X0: number) => X0.toFixed(3);
 
 /**
  * The X₀ row both the lever readout and the cooling mode use, in `container`: 0 to 1, the range

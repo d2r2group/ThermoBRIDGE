@@ -23,7 +23,7 @@ import {
 import { drawYAxis, placeYLabel } from "../axes";
 import { attachPanel, fitSvg } from "../panel";
 import { RESIZE_MS, throttle } from "../schedule";
-import { changed, labelsWait, type State, type Store } from "../state";
+import { changed, labelsWait, type State, type Store, type WatchKey } from "../state";
 import { onResolutionChange } from "../dom";
 import { onThemeChange } from "../theme";
 import { createAlphaCaption } from "./alphaCaption";
@@ -50,7 +50,7 @@ export interface PlotHandle {
 
 /** Builds the diagram inside `container` and keeps it in sync with `store`. */
 export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHandle {
-  const root = select(container).classed("phase-diagram", true);
+  const root = select(container).classed("plot phase-diagram", true);
   const canvas = root.append("canvas").attr("class", "regions").attr("aria-hidden", "true");
   // A group, not an image: the children of role="img" are presentational, which would hide the
   // two sliders (the cut's handle and the lever's knob). Every other layer is aria-hidden.
@@ -138,7 +138,7 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
   const drawLeverKnob = createLeverLayer(leverGroup, leverKnobGroup, svgNode, store, getSize);
   /**
    * Draws the lever rule and the cooling mode's path, and hides the cut's handle while the lever's
-   * knob overlaps it at the cut's right end (styles/plots.css), until the knob moves away.
+   * knob overlaps it at the cut's right end (styles/diagram.css), until the knob moves away.
    */
   const drawLever = (state: Readonly<State>, size: PlotSize) => {
     drawLeverKnob(state, size);
@@ -214,10 +214,10 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
 
   // Each part redraws for its own keys, so that one patch that changes two of them redraws both
   // (B20); `drawAll` redraws every part.
-  const ALL: (keyof State)[] = ["diagram", "components", "mode"];
-  const LABELLED: (keyof State)[] = ["alphaMoving", "showFieldLabels", "showPointLabels"];
-  const CUT: (keyof State)[] = ["cut", "atCut", "metastableAtCut"];
-  const LEVER: (keyof State)[] = [...CUT, "X0", "showLever", "cooling"];
+  const ALL: WatchKey[] = ["diagram", "components", "mode"];
+  const LABELLED: WatchKey[] = ["alpha.moving", "showFieldLabels", "showPointLabels"];
+  const CUT: WatchKey[] = ["cut", "atCut", "metastableAtCut"];
+  const LEVER: WatchKey[] = [...CUT, "X0", "showLever", "cool.path"];
   store.watch([...ALL, ...LABELLED, ...LEVER], (state, prev) => {
     if (size.width === 0) return;
     if (changed(state, prev, ALL)) return drawAll();

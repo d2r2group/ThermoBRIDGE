@@ -18,7 +18,7 @@ import {
   type PhaseId,
 } from "./gibbs";
 import { GRID } from "./grid";
-import type { Field, TieEnd } from "./hull";
+import { spanOf, type Field, type TieEnd } from "./hull";
 
 /** A point of a curve or of the envelope in the panel: g − r at X. */
 export interface SlicePoint {
@@ -167,7 +167,7 @@ export function slice(
 
   // Each curve is stable over the one-phase fields of its phase and off the envelope elsewhere.
   // A line compound is a point, with no run.
-  const edges = [...new Set([0, 1, ...fields.flatMap(edgesOf)])].sort((a, b) => a - b);
+  const edges = [...new Set([0, 1, ...fields.flatMap((f) => spanOf(f))])].sort((a, b) => a - b);
   const runs: CurveRun[] = [];
   for (const c of phases) {
     const stableOn = (lo: number, hi: number) =>
@@ -229,11 +229,6 @@ function firstAbove(xs: readonly number[], X: number): number {
     else lo = mid + 1;
   }
   return lo;
-}
-
-/** The edges of a field in X. */
-function edgesOf(f: Field): number[] {
-  return f.kind === "single" ? [...f.X] : [f.ends[0].X, f.ends[1].X];
 }
 
 /** The least half-depth of the g axis, kJ/mol (plan §4 item 2). */

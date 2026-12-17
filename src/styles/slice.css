@@ -1,0 +1,144 @@
+/* The slice panel (plan §4 items 2 and 7): its shading, band, curves, tangents and points, and
+   the lever rule's mixture on the envelope. */
+
+/* Slice panel: on the diagram's X scale, its axis along the top. */
+.slice-panel svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Under the envelope, in the diagram's field fills at the region opacity (plan §4 item 2): the
+   phase colour under a one-phase arc, the checkerboard pattern under a tangent. */
+.slice-panel .shade {
+  opacity: var(--region-opacity);
+  stroke: none;
+}
+
+.slice-panel .shade[data-kind="L"] {
+  fill: var(--phase-liquid);
+}
+
+.slice-panel .shade[data-kind="S"] {
+  fill: var(--phase-solid);
+}
+
+.slice-panel .shade[data-kind="C"] {
+  fill: var(--phase-compound);
+}
+
+/* Along the bottom edge, in the stable phase's curve colour, under the one-phase fields only. */
+.slice-panel .stable-band rect[data-kind="L"] {
+  fill: var(--curve-liquid);
+}
+
+.slice-panel .stable-band rect[data-kind="S"] {
+  fill: var(--curve-solid);
+}
+
+.slice-panel .stable-band rect[data-kind="C"] {
+  fill: var(--curve-compound);
+}
+
+/* Each one-phase field's name just above its run of the band, in its curve colour, on a halo of
+   the background over the shading, while the Labels button shows field names. */
+.slice-panel .band-label {
+  fill: var(--fg);
+  font-size: var(--plot-font-sm);
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.slice-panel .band-label[data-phase="L"] {
+  fill: var(--curve-liquid);
+}
+
+.slice-panel .band-label[data-phase="S"] {
+  fill: var(--curve-solid);
+}
+
+.slice-panel .band-label[data-phase="C"] {
+  fill: var(--curve-compound);
+}
+
+.slice-panel .curve {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.slice-panel .curve.stable {
+  stroke-width: 2;
+}
+
+.slice-panel .curve.metastable {
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.slice-panel .curve[data-phase="L"] {
+  stroke: var(--curve-liquid);
+}
+
+.slice-panel .curve[data-phase="S"] {
+  stroke: var(--curve-solid);
+}
+
+.slice-panel .curve[data-phase="C"] {
+  stroke: var(--curve-compound);
+}
+
+/* A line compound: a vertical line in its curve colour down to its point, solid where it is on the
+   envelope and dashed above it, as the curves are. */
+.slice-panel .compound-line {
+  stroke: var(--curve-compound);
+}
+
+.slice-panel .compound-line.stable {
+  stroke-width: 2;
+}
+
+.slice-panel .compound-line.metastable {
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+/* The dashed line's end, a small open circle as the spinodal points are. */
+.slice-panel .compound-end {
+  fill: var(--bg);
+  stroke: var(--curve-compound);
+  stroke-width: 1.5;
+}
+
+.slice-panel .tangent {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 1.5;
+}
+
+/* The tangents of the diagram's dashed extensions: dashed and lighter. */
+.slice-panel .tangent.metastable {
+  stroke: var(--boundary-metastable);
+  stroke-dasharray: 6 4;
+}
+
+/* The spinodal points, small open circles in the curve colour. */
+.slice-panel .spinodal-point {
+  fill: var(--bg);
+  stroke-width: 1.5;
+}
+
+.slice-panel .spinodal-point[data-phase="L"] {
+  stroke: var(--curve-liquid);
+}
+
+.slice-panel .spinodal-point[data-phase="S"] {
+  stroke: var(--curve-solid);
+}
+
+/* The mixture at X₀ on the envelope: filled, like the knob above it. */
+.slice-panel .lever-marker {
+  fill: var(--fg);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+  pointer-events: none;
+}

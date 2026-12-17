@@ -6,8 +6,18 @@
 // cooling point; its knob and guide are hidden there (styles/layout.css).
 
 import { attachX0Drag } from "../cutDrag";
+import { formatX0 } from "../format";
 import { appendSvgName, setSvgName } from "../compoundText";
-import { HIT_BAND, LEVER_KNOB_R, MARGIN, measureText, xOf, yOf, type PlotSize } from "../geometry";
+import {
+  HIT_BAND,
+  LEVER_KNOB_R,
+  MARGIN,
+  measureText,
+  PX_PER_CHAR,
+  xOf,
+  yOf,
+  type PlotSize,
+} from "../geometry";
 import { leverArms, leverOf, leverRows, leverShown, type LeverArm } from "../leverText";
 import type { Layer } from "../marks";
 import type { State, Store } from "../state";
@@ -18,8 +28,6 @@ const ARM_LABEL_ABOVE = 11;
 const ARM_LABEL_BELOW = 22;
 /** Least space between the two arm labels, CSS px. */
 const ARM_LABEL_GAP = 8;
-/** An arm label's estimated width per character before layout, CSS px (12 px text). */
-const ARM_PX_PER_CHAR = 7;
 /** The summary line's left edge and baseline inside the plot area's top-left corner, CSS px. */
 export const SUMMARY_X = 6;
 export const SUMMARY_Y = 16;
@@ -83,7 +91,7 @@ export function createLeverLayer(
   // screen readers.
   const summary = group
     .append<SVGTextElement>("text")
-    .attr("class", "lever-summary")
+    .attr("class", "lever-summary halo-text")
     .attr("aria-hidden", "true")
     .attr("x", SUMMARY_X)
     .attr("y", SUMMARY_Y);
@@ -121,7 +129,7 @@ export function createLeverLayer(
     knob
       .attr("transform", `translate(${x0},${y})`)
       .attr("aria-valuenow", l.X0)
-      .attr("aria-valuetext", l.X0.toFixed(3));
+      .attr("aria-valuetext", formatX0(l.X0));
     const tie = l.kind === "tie" ? l.phases : null;
     tieLine
       .attr("display", tie ? null : "none")
@@ -134,13 +142,13 @@ export function createLeverLayer(
       .selectAll<SVGTextElement, LeverArm>("text")
       .data(arms)
       .join("text")
-      .attr("class", "lever-fraction")
+      .attr("class", "lever-fraction halo-text")
       .attr("data-side", (_, k) => (k === 0 ? "left" : "right"))
       .attr("y", y < ARM_LABEL_BELOW + LEVER_KNOB_R ? y + ARM_LABEL_BELOW : y - ARM_LABEL_ABOVE)
       .each(function (a) {
         setSvgName(this, a.text, state.diagram.naming.compound);
       });
-    const widths = texts.nodes().map((el) => measureText(el, ARM_PX_PER_CHAR));
+    const widths = texts.nodes().map((el) => measureText(el, PX_PER_CHAR.sm));
     const placed = spreadApart(
       arms.map((a) => xOf(0.5 * (a.from + a.to), size)),
       widths,

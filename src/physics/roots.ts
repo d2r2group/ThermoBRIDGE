@@ -84,3 +84,70 @@ export function newton(
   }
   return null;
 }
+
+/** The end of `bracketRoot`: the bracket, `a` on the first `a`'s side, and the last x tried. */
+export interface Bracketed {
+  a: number;
+  b: number;
+  x: number;
+  /** Whether it stopped at `tol` or `ftol`, rather than at `maxIter` or a failed f. */
+  converged: boolean;
+}
+
+/**
+ * A root of f between a and b, where f(a) and f(b) differ in sign: by bisection, or with
+ * `falsi` by the Illinois variant of regula falsi, which halves the value kept at an end that
+ * stays twice in a row. Each step tries x, stops when |f(x)| ≤ `ftol` (never by default) or the
+ * bracket is at most `tol` + `rtol`·|x| wide (by default only once bisection cannot shrink it),
+ * else moves the end on x's side of the root to x. An f that is not finite at x ends it
+ * unconverged. For an f known only by its sign, as a visible/hidden test, bisect with f = ±1.
+ */
+export function bracketRoot(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  {
+    tol = 0,
+    rtol = 0,
+    ftol = -1,
+    maxIter = 200,
+    falsi = false,
+    fa = f(a),
+    fb = f(b),
+  }: {
+    tol?: number;
+    rtol?: number;
+    ftol?: number;
+    maxIter?: number;
+    falsi?: boolean;
+    fa?: number;
+    fb?: number;
+  } = {},
+): Bracketed {
+  let x = 0.5 * (a + b);
+  let moved: "a" | "b" | null = null;
+  for (let iter = 0; iter < maxIter; iter++) {
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    x =
+      falsi && fb !== fa
+        ? Math.min(hi, Math.max(lo, b - (fb * (b - a)) / (fb - fa)))
+        : 0.5 * (a + b);
+    if (!falsi && (x === a || x === b)) return { a, b, x, converged: true };
+    const fx = f(x);
+    if (!Number.isFinite(fx)) return { a, b, x, converged: false };
+    if (Math.abs(fx) <= ftol || hi - lo <= tol + rtol * Math.abs(x))
+      return { a, b, x, converged: true };
+    if (fx > 0 === fa > 0) {
+      a = x;
+      fa = fx;
+      if (falsi && moved === "a") fb /= 2;
+      moved = "a";
+    } else {
+      b = x;
+      fb = fx;
+      if (falsi && moved === "b") fa /= 2;
+      moved = "b";
+    }
+  }
+  return { a, b, x, converged: false };
+}

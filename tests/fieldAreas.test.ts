@@ -65,18 +65,18 @@ function distanceToEdges(rings: BoundaryPoint[][], X: number, T: number, window:
 }
 
 const areasOf = ({ params, window }: { params: Params; window: PlotWindow }) =>
-  fieldAreas(bands(params, window));
+  fieldAreas(bands(scan(params, window)));
 
 describe("bands", () => {
   it.each(SYSTEMS)("%s: flattened, they are the boundaries", (_, { params, window }) => {
     const scanned = scan(params, window);
-    const flat = bands(params, window, scanned).flatMap((b) =>
+    const flat = bands(scanned).flatMap((b) =>
       b.ties.flatMap((t) => [
         { phases: t.phases, side: 0, points: t.left },
         { phases: t.phases, side: 1, points: t.right },
       ]),
     );
-    expect(flat).toEqual(boundaries(params, window, scanned));
+    expect(flat).toEqual(boundaries(scanned));
   });
 });
 

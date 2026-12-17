@@ -1,0 +1,188 @@
+/* The cooling mode (plan §9 phases 23–24): the path at X₀ on the diagram, the cooling curve and
+   the microstructure. */
+
+/* The axes are drawn over the plot, so they let presses through to the cooling mode's X₀
+   triangle under the X axis; nothing on them takes the pointer. */
+.phase-diagram .axes {
+  pointer-events: none;
+}
+
+/* The cooling mode's path (plan §9 phase 23): the vertical line at X₀ in the cut's colour, solid
+   above the cooling point and dotted below, its hit band, the cooling point's knob with the cut's
+   grip, and X₀'s triangle under the X axis. */
+.phase-diagram .path-line {
+  stroke: var(--cut);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.phase-diagram .path-line.below {
+  stroke-dasharray: 1.5 3;
+}
+
+.phase-diagram .path-hit {
+  stroke: transparent;
+  cursor: ns-resize;
+}
+
+.phase-diagram .path-knob {
+  cursor: ns-resize;
+  outline: none;
+}
+
+.phase-diagram .path-knob-target {
+  fill: transparent;
+}
+
+.phase-diagram .path-knob-face {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 120ms,
+    filter 120ms;
+}
+
+.phase-diagram .path-knob-dot {
+  fill: var(--cut);
+}
+
+.phase-diagram .path-knob-grip {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phase-diagram .path-knob:focus .path-knob-dot,
+.phase-diagram .x0-handle:focus .x0-handle-mark {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+
+@media (hover: hover) {
+  .phase-diagram svg:has(.path-hit:hover, .path-knob:hover) .path-knob-face {
+    transform: scale(1.18);
+  }
+}
+
+.phase-diagram .path-dragging .path-knob-face {
+  transform: scale(1.18);
+  filter: drop-shadow(0 1px 3px var(--drag-shadow));
+}
+
+.phase-diagram .x0-handle {
+  cursor: ew-resize;
+  outline: none;
+}
+
+.phase-diagram .x0-handle-target {
+  fill: transparent;
+}
+
+.phase-diagram .x0-handle-mark {
+  fill: var(--cut);
+  stroke-linejoin: round;
+}
+
+.phase-diagram svg.path-dragging,
+.phase-diagram svg.path-dragging *,
+.phase-diagram svg.x0-dragging,
+.phase-diagram svg.x0-dragging * {
+  cursor: grabbing;
+}
+
+/* The cooling curve (§9 phases 23–24), where coolingLayout.ts puts it. */
+.cooling-box svg {
+  display: block;
+  overflow: visible;
+}
+
+.cooling-box .domain-line {
+  stroke: var(--muted);
+  shape-rendering: crispEdges;
+}
+
+.cooling-box .x-label {
+  font-weight: 400;
+  fill: var(--muted);
+}
+
+.cooling-box .cooling-curve {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.cooling-box .cooling-dot {
+  fill: var(--cut);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.cooling-box .curve-tick .tick-mark {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.cooling-box .curve-tick .tick-hit {
+  stroke: transparent;
+}
+
+.cooling-box .arrest-label,
+.cooling-box .cooling-empty {
+  fill: var(--fg);
+  font-size: var(--plot-font-sm);
+}
+
+.cooling-box .cooling-empty {
+  text-anchor: middle;
+  fill: var(--muted);
+}
+
+/* The microstructure (§9 phase 24): the square of constituents with a frame, the liquid without
+   grain boundaries, each solid piece outlined faintly, and the key under it. */
+.micro-box svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Faded while X₀ is dragged, until the release redraws it. */
+.microstructure.held {
+  opacity: 0.5;
+}
+
+.microstructure .micro-piece {
+  stroke: var(--micro-edge);
+  stroke-width: 0.75;
+  stroke-linejoin: round;
+}
+
+.microstructure .micro-piece.liquid {
+  stroke: none;
+}
+
+.microstructure .micro-frame {
+  fill: none;
+  stroke: var(--muted);
+  shape-rendering: crispEdges;
+}
+
+.microstructure .micro-empty {
+  fill: var(--muted);
+  font-size: var(--plot-font-sm);
+  text-anchor: middle;
+}
+
+.microstructure .micro-key {
+  fill: var(--fg);
+  font-size: var(--plot-font-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.microstructure .micro-swatch-frame {
+  fill: none;
+  stroke: var(--micro-edge);
+  stroke-width: 0.75;
+}

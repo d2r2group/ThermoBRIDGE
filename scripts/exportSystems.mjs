@@ -119,7 +119,7 @@ const PATH_EDGE = 2;
  */
 function pathChecks(params, window) {
   const scanned = scan(params, window);
-  const diagram = { scan: scanned, boundaries: boundaries(params, window, scanned) };
+  const diagram = { scan: scanned, boundaries: boundaries(scanned) };
   return PATH_X0.map((X0) => {
     const path = coolingPath(params, diagram, X0);
     const away = (/** @type {number} */ T) =>

@@ -1,6 +1,7 @@
 // The cooling mode's page (plan §9 phase 23): the mode toggle's third segment, the six switches
 // between the modes and `viewState`, the cooling path the store derives, the cooling point's keys
-// and Play's time, the logo's steps through the path events, the curve's marks and the link.
+// and Play's time, the logo's steps through the path events and the curve's marks (the link:
+// link.test.ts).
 
 import { describe, expect, it } from "vitest";
 import { timeAt } from "../src/physics/enthalpy";
@@ -12,8 +13,8 @@ import { coolingAfterKey } from "../src/ui/diagram/pathLayer";
 import { leverShown } from "../src/ui/leverText";
 import { coolingSnapTitle, pathEventText } from "../src/ui/logo";
 import { MODE_INFO, MODES, NOT_IN_ALPHA } from "../src/ui/modes";
-import { DEFAULT_X0, nextPathEvent, Store, type State } from "../src/ui/state";
-import { appliedSystem, parseLink, toLink } from "../src/ui/systemFile";
+import { DEFAULT_X0, Store, type State } from "../src/ui/state";
+import { nextPathEvent } from "../src/ui/modes/cool";
 
 /** A store on (h) with the cut and X₀ moved off their defaults. */
 function movedStore(): Store {
@@ -27,8 +28,7 @@ function movedStore(): Store {
 function settled(state: Readonly<State>) {
   const rest: Partial<State> = { ...state };
   delete rest.mode;
-  delete rest.cooling;
-  delete rest.coolTime;
+  rest.cool = { ...state.cool, path: null, time: null };
   return rest;
 }
 
@@ -50,14 +50,14 @@ describe("switching modes (plan §9 phase 23's table)", () => {
   it("Δg^M → cooling changes only the mode, and derives the path", () => {
     const store = movedStore();
     const before = store.state;
-    expect(before.cooling).toBeNull();
+    expect(before.cool.path).toBeNull();
     store.setMode("cool");
     expect(store.state.mode).toBe("cool");
     expect(settled(store.state)).toEqual(settled(before));
     expect(store.state.cut).toBe(700);
     expect(store.state.X0).toBe(0.3172);
-    expect(store.state.cooling?.X0).toBe(0.3172);
-    expect(store.state.cooling?.diagram).toBe(before.diagram);
+    expect(store.state.cool.path?.X0).toBe(0.3172);
+    expect(store.state.cool.path?.diagram).toBe(before.diagram);
   });
 
   it("cooling → Δg^M changes only the mode, and drops the path", () => {
@@ -67,7 +67,7 @@ describe("switching modes (plan §9 phase 23's table)", () => {
     store.setMode("dg");
     expect(store.state.mode).toBe("dg");
     expect(settled(store.state)).toEqual(settled(before));
-    expect(store.state.cooling).toBeNull();
+    expect(store.state.cool.path).toBeNull();
   });
 
   it("Δg^M → α → Δg^M brings the Δg^M state back, as before", () => {
@@ -86,12 +86,12 @@ describe("switching modes (plan §9 phase 23's table)", () => {
     const before = store.state;
     store.setMode("alpha");
     expect(store.state.mode).toBe("alpha");
-    expect(store.state.cooling).toBeNull();
+    expect(store.state.cool.path).toBeNull();
     store.setMode("cool");
     expect(settled(store.state)).toEqual(settled(before));
     expect(store.state.mode).toBe("cool");
-    expect(store.state.cooling?.path.events.map((e) => e.kind)).toEqual(
-      before.cooling?.path.events.map((e) => e.kind),
+    expect(store.state.cool.path?.path.events.map((e) => e.kind)).toEqual(
+      before.cool.path?.path.events.map((e) => e.kind),
     );
   });
 
@@ -103,7 +103,7 @@ describe("switching modes (plan §9 phase 23's table)", () => {
     expect(store.state.mode).toBe("dg");
     expect(store.state.cut).toBe(700);
     expect(store.state.X0).toBe(0.3172);
-    expect(store.state.cooling).toBeNull();
+    expect(store.state.cool.path).toBeNull();
   });
 
   it("α → cooling puts T at the window's top once the system has changed, and keeps X₀", () => {
@@ -115,7 +115,7 @@ describe("switching modes (plan §9 phase 23's table)", () => {
     expect(store.state.mode).toBe("cool");
     expect(store.state.cut).toBe(store.state.window.Tmax);
     expect(store.state.X0).toBe(0.3172);
-    expect(store.state.cooling?.path.Ttop).toBe(store.state.window.Tmax);
+    expect(store.state.cool.path?.path.Ttop).toBe(store.state.window.Tmax);
   });
 
   it("gives with viewState what each switch would give, without switching", () => {
@@ -125,11 +125,11 @@ describe("switching modes (plan §9 phase 23's table)", () => {
     expect(store.state.mode).toBe("dg");
     store.setMode("cool");
     expect(settled(cool)).toEqual(settled(store.state));
-    expect(cool.cooling?.path.events).toEqual(store.state.cooling?.path.events);
+    expect(cool.cool.path?.path.events).toEqual(store.state.cool.path?.path.events);
     expect(store.viewState("cool")).toBe(store.state);
     const dg = store.viewState("dg");
     expect(dg.mode).toBe("dg");
-    expect(dg.cooling).toBeNull();
+    expect(dg.cool.path).toBeNull();
 
     // From the α mode, at a moved system: the same state for both but the mode and the cut.
     store.setMode("alpha");
@@ -139,7 +139,7 @@ describe("switching modes (plan §9 phase 23's table)", () => {
     expect(store.state).toBe(before);
     expect(toDg.cut).toBe(0.5 * (toDg.window.Tmin + toDg.window.Tmax));
     expect(toCool.cut).toBe(toCool.window.Tmax);
-    expect(toCool.cooling).not.toBeNull();
+    expect(toCool.cool.path).not.toBeNull();
     store.setMode("cool");
     expect(settled(store.state)).toEqual(settled(toCool));
   });
@@ -149,19 +149,19 @@ describe("the cooling path in the store", () => {
   it("is derived once per change of system or X₀, not for a move of T", () => {
     const store = new Store(preset("h"));
     store.setMode("cool");
-    const first = store.state.cooling;
+    const first = store.state.cool.path;
     expect(first).not.toBeNull();
     store.setCut(600);
-    expect(store.state.cooling).toBe(first);
+    expect(store.state.cool.path).toBe(first);
     store.cycleLabels();
-    expect(store.state.cooling).toBe(first);
+    expect(store.state.cool.path).toBe(first);
     store.setX0(0.2);
-    expect(store.state.cooling).not.toBe(first);
-    expect(store.state.cooling?.X0).toBe(0.2);
-    const second = store.state.cooling;
+    expect(store.state.cool.path).not.toBe(first);
+    expect(store.state.cool.path?.X0).toBe(0.2);
+    const second = store.state.cool.path;
     store.applyPreset("k");
-    expect(store.state.cooling).not.toBe(second);
-    expect(store.state.cooling?.path.Ttop).toBe(preset("k").window.Tmax);
+    expect(store.state.cool.path).not.toBe(second);
+    expect(store.state.cool.path?.path.Ttop).toBe(preset("k").window.Tmax);
   });
 
   it("puts T at the window's top for a new system, a preset or applied, and keeps X₀", () => {
@@ -196,7 +196,7 @@ describe("the cooling path in the store", () => {
     expect(store.state.X0).toBe(DEFAULT_X0);
     expect(compoundPreset("c1").params.compound?.Xc).toBe(DEFAULT_X0);
     store.setMode("cool");
-    const cooling = store.state.cooling!;
+    const cooling = store.state.cool.path!;
     // A congruently melting line compound is the diagram's maximum.
     expect(cooling.path.events.map((e) => e.kind)).toEqual(["maximum"]);
     expect(cooling.curve.arrests).toHaveLength(1);
@@ -210,9 +210,9 @@ describe("X₀ next to a pure end (B11)", () => {
     store.setMode("cool");
     store.setX0(1e-9);
     expect(store.state.X0).toBe(1e-9);
-    expect(store.state.cooling).not.toBeNull();
-    expect(store.state.cooling!.X0).toBe(1e-9);
-    expect(store.state.cooling!.path.X0).toBe(0);
+    expect(store.state.cool.path).not.toBeNull();
+    expect(store.state.cool.path!.X0).toBe(1e-9);
+    expect(store.state.cool.path!.path.X0).toBe(0);
   });
 });
 
@@ -221,28 +221,28 @@ describe("Play's time (setCoolTime)", () => {
     const store = new Store(preset("h"));
     store.setX0(0.3);
     store.setMode("cool");
-    const { curve } = store.state.cooling!;
+    const { curve } = store.state.cool.path!;
     const arrest = curve.arrests[0]!;
     const mid = 0.5 * (arrest.t0 + arrest.t1);
     store.setCoolTime(mid);
     expect(store.state.cut).toBeCloseTo(arrest.T, 9);
-    expect(store.state.coolTime).toBe(mid);
+    expect(store.state.cool.time).toBe(mid);
     store.setCoolTime(curve.duration * 2);
-    expect(store.state.coolTime).toBe(curve.duration);
+    expect(store.state.cool.time).toBe(curve.duration);
     expect(store.state.cut).toBe(store.state.window.Tmin);
     store.setCut(store.state.cut);
-    expect(store.state.coolTime).toBeNull();
+    expect(store.state.cool.time).toBeNull();
     store.setCoolTime(mid);
     store.setX0(0.31);
-    expect(store.state.coolTime).toBe(mid);
+    expect(store.state.cool.time).toBe(mid);
     store.setCut(800);
-    expect(store.state.coolTime).toBeNull();
+    expect(store.state.cool.time).toBeNull();
   });
 
   it("does nothing outside the cooling mode", () => {
     const store = new Store(preset("h"));
     store.setCoolTime(1);
-    expect(store.state.coolTime).toBeNull();
+    expect(store.state.cool.time).toBeNull();
     expect(store.state.cut).toBe(900);
   });
 });
@@ -253,7 +253,7 @@ describe("the logo in the cooling mode", () => {
     store.setX0(0.3);
     store.setMode("cool");
     store.setCut(store.state.window.Tmax);
-    const events = store.state.cooling!.path.events;
+    const events = store.state.cool.path!.path.events;
     expect(events.map((e) => e.kind)).toEqual(["liquidus", "eutectic"]);
     const seen: number[] = [];
     for (let k = 0; k < events.length + 1; k++) {
@@ -267,7 +267,8 @@ describe("the logo in the cooling mode", () => {
     const store = new Store(preset("h"));
     store.setX0(0.3);
     store.setMode("cool");
-    const { cooling, window } = store.state;
+    const { cool, window } = store.state;
+    const cooling = cool.path;
     expect(coolingSnapTitle(cooling, window.Tmax)).toMatch(
       /^Move the cooling point to the liquidus, \d+ K$/,
     );
@@ -301,7 +302,7 @@ describe("the cooling curve's marks", () => {
   const store = new Store(preset("h"));
   store.setX0(0.3);
   store.setMode("cool");
-  const { path, curve } = store.state.cooling!;
+  const { path, curve } = store.state.cool.path!;
   const [liquidus, eutectic] = path.events as [(typeof path.events)[0], (typeof path.events)[0]];
 
   it("marks the events reached: the liquidus by its T, an arrest by its start and end", () => {
@@ -348,58 +349,6 @@ describe("Lever and the System menu greyed out by mode", () => {
       const [button, box] = [fake(), fake() as unknown as HTMLElement];
       greyIn(button, box, "Lever's title", MODE_INFO[mode].greyed.lever);
       expect([button.disabled, button.title, box.title], mode).toEqual([disabled, title, boxTitle]);
-    }
-  });
-});
-
-describe("the cooling mode's link (plan §9 phase 23)", () => {
-  const h = () => appliedSystem(new Store(preset("h")).state);
-
-  it("writes ;P,<T>,<X₀> after the system and reads it back", () => {
-    expect(toLink(h(), { cool: { T: 700, X0: 0.3 } })).toBe("#h;P,700,.3");
-    expect(toLink(h(), { cool: { T: 700.04, X0: 0.31726 } })).toBe("#h;P,700,.3173");
-    expect(parseLink("#h;P,700,.3")).toEqual({
-      ok: true,
-      value: { system: h(), cool: { T: 700, X0: 0.3 } },
-    });
-  });
-
-  it("goes after a compound's ;C", () => {
-    const store = new Store(compoundPreset("c1"));
-    store.setSystem(compoundPreset("c1"), { name: "Mine" });
-    const system = appliedSystem(store.state);
-    const link = toLink(system, { cool: { T: 900, X0: 0.5 } });
-    expect(link).toMatch(/;C,\.5,-6,0,l;P,900,\.5$/);
-    const parsed = parseLink(link);
-    if (!parsed.ok) throw new Error(parsed.problem);
-    expect(parsed.value.cool).toEqual({ T: 900, X0: 0.5 });
-    expect(parsed.value.system.params.compound?.width).toBe("line");
-    expect(toLink(parsed.value.system, { cool: { T: 900, X0: 0.5 } })).toBe(link);
-  });
-
-  it("keeps the old links as they were", () => {
-    expect(toLink(h(), { cut: 700, X0: 0.3 })).toBe("#h;T,700;X,.3");
-    expect(toLink(h(), { alpha: { locked: true } })).toBe("#h;A,l");
-    expect(parseLink("#h;T,700")).toEqual({ ok: true, value: { system: h(), view: { cut: 700 } } });
-  });
-
-  it("names each problem", () => {
-    const cases: [string, string][] = [
-      ["#h;P", "its cooling mode is not P,<T>,<X₀>"],
-      ["#h;P,700", "its cooling mode is not P,<T>,<X₀>"],
-      ["#h;P,700,.3,1", "its cooling mode is not P,<T>,<X₀>"],
-      ["#h;P,abc,.3", "the cooling point's T is not a finite number"],
-      ["#h;P,700,x", "X₀ is not a finite number"],
-      ["#h;P,700,1.5", "X₀ is not between 0 and 1"],
-      ["#h;P,700,-.1", "X₀ is not between 0 and 1"],
-      ["#h;T,700;P,700,.3", "it has both a view and the cooling mode"],
-      ["#h;P,700,.3;T,700", "it has both a view and the cooling mode"],
-      ["#h;A;P,700,.3", "it has both the α mode and the cooling mode"],
-      ["#h;P,700,.3;A,l", "it has both the α mode and the cooling mode"],
-      ["#h;C,.5,-6,0,l;P,700,.3", "the preset id h takes no compound"],
-    ];
-    for (const [fragment, problem] of cases) {
-      expect(parseLink(fragment), fragment).toEqual({ ok: false, problem });
     }
   });
 });

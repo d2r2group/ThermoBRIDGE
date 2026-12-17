@@ -5,7 +5,7 @@
 
 import { d2g, LIQUID, phaseAt, type Params, type PhaseId } from "./gibbs";
 import type { PlotWindow } from "./plotWindow";
-import { invariantsOf, scan as scanWindow, type Scan, type TieAt } from "./events";
+import { invariantsOf, type Scan, type TieAt } from "./events";
 import { MIN_GAP, refineTie } from "./hull";
 
 /** One end-to-end tie line of an extension at T. */
@@ -41,11 +41,8 @@ const X_FLOOR = 1e-9;
 const isLS = ([p, q]: TieAt) => (p.phase === LIQUID) !== (q.phase === LIQUID);
 
 /** The extensions of every tie line with liquid at one end at every stable invariant. */
-export function metastable(
-  params: Params,
-  window: PlotWindow,
-  scanned: Scan = scanWindow(params, window),
-): MetastableTie[] {
+export function metastable(scanned: Scan): MetastableTie[] {
+  const { params, window } = scanned;
   const out: MetastableTie[] = [];
   for (const e of invariantsOf(scanned.events)) {
     // A tie line that exists only below the invariant carries on upwards, and the reverse.

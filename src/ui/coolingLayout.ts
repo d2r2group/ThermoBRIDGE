@@ -159,7 +159,7 @@ export function createCoolingPanels(
   const box = document.createElement("div");
   box.className = "cooling-panels";
   const curveBox = document.createElement("div");
-  curveBox.className = "cooling-box";
+  curveBox.className = "plot cooling-box";
   const microBox = document.createElement("div");
   microBox.className = "micro-box";
   box.append(curveBox, microBox);

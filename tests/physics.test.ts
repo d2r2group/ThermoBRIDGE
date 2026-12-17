@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boundaries } from "../src/physics/boundaries";
-import { events } from "../src/physics/events";
+import { events, scan } from "../src/physics/events";
 import {
   criticalT,
   curves,
@@ -85,7 +85,7 @@ describe("Gibbs energies", () => {
 describe("closed forms", () => {
   it("gives the ideal lens of (n) to 1e-9", () => {
     const { params, window } = PANELS.n;
-    const lens = boundaries(params, window).filter(
+    const lens = boundaries(scan(params, window)).filter(
       (b) => b.phases[0] === "L" && b.phases[1] === "S",
     );
     expect(lens.length).toBe(2);

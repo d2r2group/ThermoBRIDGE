@@ -1,20 +1,21 @@
 // The cooling mode's slider row (plan §9 phase 23, §10.4 items 7 and 9): under the diagram where
 // the panels sit beside it and the column moves below, otherwise at the top of the side column,
 // where the other modes keep their cut input (coolingLayout.ts moves it). It holds X₀'s slider and
-// number field, the lever readout's (valueInput.ts `createX0Input`), Play/Pause and Restart; a
-// drag of the slider holds the microstructure until the release (`State.x0Moving`) and is pulled
-// slightly onto the invariants' compositions. Play moves the cooling point at the curve's own
-// time, so that it rests at each arrest for as long as the arrest lasts, the whole path in
-// PATH_MS; it starts from the current T (from the top if T is at the bottom), and stops at the
-// bottom, on Pause, on a press or key on the diagram, on any move of the point or X₀ that is not
-// its own, and on a switch of mode. Restart puts the point at the top without playing.
+// number field, the lever readout's (valueInput.ts `createX0Input`), Play/Pause and Restart; a drag
+// of the slider holds the microstructure until the release (`State.cool.x0Moving`) and is pulled
+// slightly onto the invariants' compositions. Play moves the cooling point at the curve's own time,
+// so that it rests at each arrest for as long as the arrest lasts, the whole path in PATH_MS; it
+// starts from the current T (from the top if T is at the bottom), and stops at the bottom, on
+// Pause, on a press or key on the diagram, on any move of the point or X₀ that is not its own, and
+// on a switch of mode. Restart puts the point at the top without playing.
 
-import { setLabel } from "./buttons";
+import { labelledButton, setLabel } from "./buttons";
 import { invariantXs, snapX } from "./cutDrag";
 import { X0_MAGNET_PX } from "./geometry";
 import { timeAt } from "../physics/enthalpy";
 import { PAUSE, PLAY, RESTART } from "./icons";
-import { coolingStart, type Store } from "./state";
+import type { Store } from "./state";
+import { coolingStart } from "./modes/cool";
 import { createX0Input } from "./valueInput";
 
 /** How long Play takes over the whole path, ms (§10.4 item 7). */
@@ -39,7 +40,7 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   row.className = "cooling-row";
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", "Cooling");
-  // A drag of the slider holds the microstructure until the release (`State.x0Moving`), and is
+  // A drag of the slider holds the microstructure until the release (`State.cool.x0Moving`), and is
   // pulled slightly onto the invariants' compositions, as the diagram's X₀ triangle is.
   const x0 = createX0Input(row, store, {
     idPrefix: "cool-x0-range",
@@ -55,11 +56,12 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
   const play = document.createElement("button");
   play.type = "button";
   play.className = "btn cooling-play";
-  const restart = document.createElement("button");
-  restart.type = "button";
-  restart.className = "btn cooling-restart";
-  setLabel(restart, RESTART, "Restart");
-  restart.title = "Put the cooling point back at the top of the window";
+  const restart = labelledButton(
+    "cooling-restart",
+    RESTART,
+    "Restart",
+    "Put the cooling point back at the top of the window",
+  );
   row.append(play, restart);
   plots.append(row);
 
@@ -94,7 +96,7 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
     }
   };
   const step = (now: number) => {
-    const curve = store.state.cooling?.curve;
+    const curve = store.state.cool.path?.curve;
     if (!curve) return stop();
     // A hidden tab pauses the frames: on return, Play goes on from where it was (B16).
     time += (Math.min(now - last, MAX_STEP_MS) / PATH_MS) * curve.duration;
@@ -108,10 +110,10 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
     frame = requestAnimationFrame(step);
   };
   const start = () => {
-    const { cooling, cut, window, coolTime } = store.state;
-    if (!cooling) return;
-    const { curve } = cooling;
-    time = coolTime ?? timeAt(curve, cut);
+    const { cool, cut, window } = store.state;
+    if (!cool.path) return;
+    const { curve } = cool.path;
+    time = cool.time ?? timeAt(curve, cut);
     if (cut <= window.Tmin || time >= curve.duration) time = 0;
     last = performance.now();
     moveTo(time);
@@ -126,14 +128,14 @@ export function createCoolingControls(plots: HTMLElement, store: Store): Cooling
 
   const sync = () => {
     x0.sync();
-    play.disabled = store.state.cooling === null;
+    play.disabled = store.state.cool.path === null;
   };
   showPlay();
   sync();
-  store.watch(["mode", "cut", "coolTime", "X0", "diagram"], () => {
+  store.watch(["mode", "cut", "cool.time", "X0", "diagram"], () => {
     if (!own && playing()) stop();
   });
-  store.watch(["X0", "cooling"], sync);
+  store.watch(["X0", "cool.path"], sync);
 
   return {
     row,

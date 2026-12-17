@@ -10,17 +10,9 @@ import { coolingPath } from "../src/physics/path";
 import { preset, PRESETS, type Preset } from "../src/physics/presets";
 import { coolingSizes } from "../src/ui/coolingLayout";
 import { coolingCuts } from "../src/ui/cutSeries";
-import {
-  cellsOf,
-  keyLine,
-  keyOf,
-  layoutMicro,
-  paintedAt,
-  percentsOf,
-  type Piece,
-  seedsOf,
-  tintsOf,
-} from "../src/ui/microstructure";
+import { cellsOf, seedsOf } from "../src/ui/micro/geometry";
+import { keyLine, keyOf, percentsOf, tintsOf } from "../src/ui/micro/key";
+import { layoutMicro, paintedAt, type Piece } from "../src/ui/micro/layout";
 
 /** The ledger of X₀'s path in preset `p`, and its naming rules. */
 const cache = new Map<string, { l: Ledger; rules: ReturnType<typeof fields> }>();
@@ -29,12 +21,8 @@ function ledgerOf(p: Preset, X0: number) {
   let hit = cache.get(id);
   if (!hit) {
     const s = scan(p.params, p.window);
-    const path = coolingPath(
-      p.params,
-      { scan: s, boundaries: boundaries(p.params, p.window, s) },
-      X0,
-    );
-    hit = { l: ledger(path), rules: fields(p.params, p.window, s) };
+    const path = coolingPath(p.params, { scan: s, boundaries: boundaries(s) }, X0);
+    hit = { l: ledger(path), rules: fields(s) };
     cache.set(id, hit);
   }
   return hit;
@@ -84,8 +72,7 @@ describe("the drawn areas (A1)", () => {
         }
         const phases = new Map<number, number>();
         for (const c of at) {
-          for (const q of c.phases)
-            phases.set(q.phase.id, (phases.get(q.phase.id) ?? 0) + q.amount);
+          for (const q of c.phases) phases.set(q.id, (phases.get(q.id) ?? 0) + q.f);
         }
         for (const [id, amount] of phases) {
           expect(Math.abs((byPhase.get(id) ?? 0) - amount)).toBeLessThan(0.02);

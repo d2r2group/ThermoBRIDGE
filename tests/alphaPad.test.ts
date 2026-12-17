@@ -14,7 +14,8 @@ import {
   type Alphas,
 } from "../src/ui/alphaKnob";
 import { ALPHA_MAX, clampTmB, TMB_MAX, TMB_MIN, type AlphaPoint } from "../src/ui/alphaPoint";
-import { GRID_PRESETS, knobText, xcText } from "../src/ui/alphaPad";
+import { GRID_PRESETS, knobText } from "../src/ui/alphaPadSvg";
+import { xcText } from "../src/ui/alphaSliders";
 
 const SIDE = 300;
 const H: AlphaPoint = { alphaS: 15, alphaL: 0, TmB: 1200, compound: null };

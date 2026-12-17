@@ -1,0 +1,209 @@
+/* The α mode (plan §9 phases 16–19): the caption's hiding while a control is held, the box over
+   the slice panel's, and the pad with its knob. The box's controls follow in alpha-controls.css. */
+
+/* Hidden while the α knob or the T_m,B slider is held, and shown again once it is let go;
+   still laid out, so that its width can be measured. */
+.alpha-holding .alpha-summary {
+  visibility: hidden;
+}
+
+/* The α mode's box (§9 phases 17 and 19), over the slice panel's, from the plot area's left edge
+   (or right of the diagram, as tall as it: styles/layout.css, alphaLayout.ts):
+   a row with the lock over the pad and *Line Compound* right of it; under it the pad, a square as
+   high as the box but for a gap above the row and the row itself; the T_m,B slider right of it,
+   as high as the pad; the compound's sliders in the rest. The pad's side, --pad, is set from the
+   plot size. */
+.alpha-box {
+  position: absolute;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: var(--pad) auto minmax(0, 1fr);
+  grid-template-rows: 44px var(--pad);
+  align-content: end;
+  box-sizing: border-box;
+  padding-bottom: 8px;
+  column-gap: 12px;
+}
+
+.alpha-pad {
+  grid-area: 2 / 1;
+}
+
+.alpha-pad svg {
+  display: block;
+  overflow: visible;
+  /* Dragging the knob must not scroll the page (plan §4.2). */
+  touch-action: none;
+  user-select: none;
+}
+
+.alpha-pad .pad-area {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--muted) 40%, var(--bg));
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+/* The quadrants: (+,+) and (−,−) faintly shaded, a checkerboard; the knob's quadrant, or on an
+   axis the (+,+) or (−,−) one beside it, shaded more: 0, 5, 10 and 15 % of the d2r2 purple. */
+.alpha-pad .pad-quadrant {
+  fill: transparent;
+  pointer-events: none;
+}
+
+.alpha-pad .pad-quadrant.same-sign {
+  fill: color-mix(in srgb, var(--d2r2) 5%, var(--bg));
+}
+
+.alpha-pad .pad-quadrant.active {
+  fill: color-mix(in srgb, var(--d2r2) 10%, var(--bg));
+}
+
+.alpha-pad .pad-quadrant.same-sign.active {
+  fill: color-mix(in srgb, var(--d2r2) 15%, var(--bg));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .alpha-pad .pad-quadrant {
+    transition: fill 150ms;
+  }
+}
+
+.alpha-pad .pad-axis,
+.alpha-pad .pad-tick {
+  stroke: var(--muted);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+  pointer-events: none;
+}
+
+.alpha-pad .pad-tick-label {
+  fill: var(--muted);
+  font-size: var(--plot-font-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Each quadrant's signs of Δh^{M,L} and Δh^{M,S} in its outer corner, as the tick labels. */
+.alpha-pad .pad-corner {
+  fill: var(--muted);
+  font-size: var(--plot-font-xs);
+  pointer-events: none;
+}
+
+/* Δh^M < 0 in the eutectic markers' vermilion, > 0 in the monotectic markers' blue
+   (styles/tokens.css). */
+.alpha-pad .pad-corner.negative {
+  fill: var(--invariant-eu);
+}
+
+.alpha-pad .pad-corner.positive {
+  fill: var(--invariant-mono);
+}
+
+.alpha-pad .pad-corner .symbol,
+.alpha-pad .pad-corner .sup {
+  font-style: italic;
+}
+
+.alpha-pad .pad-corner .sup {
+  font-size: 0.8em;
+}
+
+/* α_s and α_l at the axes' ends, bold as the plots' axis labels, the variable in italic. */
+.alpha-pad .pad-label {
+  fill: var(--fg);
+  font-size: var(--plot-font-md);
+  font-weight: 700;
+  /* On a halo (.halo-text), over the axis and the ticks. */
+  pointer-events: none;
+}
+
+.alpha-pad .pad-label .symbol {
+  font-style: italic;
+}
+
+.alpha-pad .pad-label .sub {
+  font-size: 0.8em;
+}
+
+/* The seven grid presets, small open dots, each with its name as a tooltip. */
+.alpha-pad .pad-preset {
+  fill: var(--bg);
+  stroke: var(--fg);
+  stroke-width: 1.5;
+}
+
+/* The knob: the cut handle's solid knob, hover, lift, cursor, ping and focus ring (§4 item 1). */
+.alpha-pad .alpha-knob {
+  cursor: grab;
+  outline: none;
+}
+
+.alpha-pad .alpha-knob-target {
+  fill: transparent;
+}
+
+.alpha-pad .alpha-knob-face {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 120ms,
+    filter 120ms;
+}
+
+@media (hover: hover) {
+  .alpha-pad .alpha-knob:hover .alpha-knob-face {
+    transform: scale(1.18);
+  }
+}
+
+.alpha-pad .alpha-dragging .alpha-knob-face {
+  transform: scale(1.18);
+  filter: drop-shadow(0 1px 3px var(--drag-shadow));
+}
+
+.alpha-pad svg.alpha-dragging,
+.alpha-pad svg.alpha-dragging * {
+  cursor: grabbing;
+}
+
+.alpha-pad .alpha-knob-dot {
+  fill: var(--cut);
+}
+
+.alpha-pad .alpha-knob-grip {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.alpha-pad .alpha-knob:focus .alpha-knob-dot {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+
+/* A position that cannot be computed: the knob outlined in --warning, over the focus ring. */
+.alpha-pad .alpha-knob.failed .alpha-knob-dot {
+  stroke: var(--warning);
+  stroke-width: 3;
+}
+
+.alpha-pad .alpha-knob-ping {
+  display: none;
+  fill: none;
+  stroke: var(--cut);
+  stroke-width: 2;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .alpha-pad .alpha-knob-ping {
+    display: inline;
+    animation: cut-ping 2.4s ease-out 1s infinite both;
+  }
+}

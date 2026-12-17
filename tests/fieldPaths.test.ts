@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bands } from "../src/physics/boundaries";
+import { scan } from "../src/physics/events";
 import { fieldAreas } from "../src/physics/fieldAreas";
 import { PRESETS } from "../src/physics/presets";
 import { FIELD_TOLERANCE, fieldPaths, fieldRings, simplify, type Px } from "../src/ui/fieldPaths";
@@ -51,7 +52,7 @@ describe("simplify", () => {
 describe.each(PRESETS.map((p) => [p.id, p] as const))(
   "%s at 720 × 360",
   (_, { params, window }) => {
-    const areas = fieldAreas(bands(params, window));
+    const areas = fieldAreas(bands(scan(params, window)));
     const rings = fieldRings(areas, window, SIZE);
 
     it("shares the vertices of each shared edge", () => {

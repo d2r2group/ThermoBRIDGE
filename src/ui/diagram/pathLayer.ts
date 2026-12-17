@@ -11,7 +11,7 @@
 import { tickStep } from "d3";
 import type { PlotWindow } from "../../physics/plotWindow";
 import { attachTDrag, attachX0Drag, invariantXs } from "../cutDrag";
-import { formatTemperature } from "../format";
+import { formatTemperature, formatX0 } from "../format";
 import { CUT_KNOB_R, HIT_BAND, xOf, yOf, type PlotSize } from "../geometry";
 import { HANDLE_GRIP } from "../icons";
 import type { Layer } from "../marks";
@@ -103,7 +103,7 @@ export function createPathLayer(
     store,
     size,
     {
-      snapTs: () => (store.state.cooling?.path.events ?? []).map((e) => e.T),
+      snapTs: () => (store.state.cool.path?.path.events ?? []).map((e) => e.T),
       keyStep: coolingAfterKey,
       cls: "path-dragging",
     },
@@ -133,6 +133,6 @@ export function createPathLayer(
     x0Handle
       .attr("transform", `translate(${x},${size.height})`)
       .attr("aria-valuenow", X0)
-      .attr("aria-valuetext", X0.toFixed(3));
+      .attr("aria-valuetext", formatX0(X0));
   };
 }

@@ -166,7 +166,7 @@ describe("boundaries", () => {
   it("run up in T between events and meet at the events", () => {
     for (const p of PRESETS) {
       const s = scan(p.params, p.window);
-      const bs = boundaries(p.params, p.window, s);
+      const bs = boundaries(s);
       const temps = new Set([p.window.Tmin, p.window.Tmax, ...s.events.map((e) => e.T)]);
       for (const b of bs) {
         for (let k = 1; k < b.points.length; k++) {
@@ -180,7 +180,7 @@ describe("boundaries", () => {
 
   it("close a dome at a stable critical point", () => {
     const { params, window } = PANELS.k;
-    const dome = boundaries(params, window, scan(params, window)).filter(
+    const dome = boundaries(scan(params, window)).filter(
       (b) => b.phases[0] === "S" && b.phases[1] === "S",
     );
     // The dome runs from the window's floor to its top, split at T_m,A = 800 K by that event.
@@ -195,7 +195,7 @@ describe("boundaries", () => {
 
   it("end each liquidus at a pure melting point", () => {
     const { params, window } = PANELS.h;
-    const ends = boundaries(params, window, scan(params, window)).flatMap((b) => [
+    const ends = boundaries(scan(params, window)).flatMap((b) => [
       b.points[0]!,
       b.points[b.points.length - 1]!,
     ]);
@@ -205,8 +205,7 @@ describe("boundaries", () => {
 });
 
 describe("names", () => {
-  const namingOf = (params: Params, window: PlotWindow) =>
-    fields(params, window, scan(params, window));
+  const namingOf = (params: Params, window: PlotWindow) => fields(scan(params, window));
   const solidOf = (p: { params: Params; window: PlotWindow }) => namingOf(p.params, p.window).solid;
   const sys = (id: PanelId | PresetId) =>
     id in PANELS ? PANELS[id as PanelId] : preset(id as PresetId);

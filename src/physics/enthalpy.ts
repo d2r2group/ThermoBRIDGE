@@ -14,25 +14,24 @@
 // (§10.4 items 4 and 6): straight in one-phase fields, flatter in two-phase ones, and flat for
 // L / Q̇ at each isothermal reaction.
 
-import { COMPOUND, LIQUID, R, SOLID, type Params, type PhaseId } from "./gibbs";
+import { mixingEntropy, phaseAt, phaseG, pointGT, R, type Params, type PhaseId } from "./gibbs";
 import { isothermal, type CoolingPath, type PathPoint } from "./path";
 
 /** The heat capacity of every phase, 3R (Dulong–Petit), kJ/(mol·K). */
 export const CP = 3 * R;
 
-/** h of a phase at composition X (the compound's own X_c for a line compound), kJ/mol. */
+/** The T at which `enthalpy` takes g and ∂g/∂T; with Δc_p = 0, h does not depend on it, K. */
+const T_REF = 1000;
+
+/**
+ * h = g − T ∂g/∂T of a phase at composition X (the compound's own X_c for a line compound),
+ * kJ/mol, from the phase's g as `phaseAt` gives it, so that it follows the model.
+ */
 export function enthalpy(params: Params, phase: PhaseId, X: number): number {
-  const dhA = (params.TmA * params.dsA) / 1000;
-  const dhB = (params.TmB * params.dsB) / 1000;
-  const xy = X * (1 - X);
-  if (phase === LIQUID) return params.alphaL * xy;
-  if (phase === SOLID) return -(1 - X) * dhA - X * dhB + params.alphaS * xy;
-  const c = params.compound;
-  if (phase !== COMPOUND || !c) throw new Error(`no phase ${phase}`);
-  if (c.width === "line") return -(1 - c.Xc) * dhA - c.Xc * dhB + c.dhf;
-  const ah = c.dhf - c.alphaG * c.Xc * c.Xc;
-  const bh = c.dhf - c.alphaG * (1 - c.Xc) * (1 - c.Xc);
-  return -(1 - X) * (dhA - ah) - X * (dhB - bh) + c.alphaG * xy;
+  const p = phaseAt(params, phase, T_REF);
+  if (p.kind === "point") return p.g - T_REF * pointGT(params, params.compound!);
+  const dgdT = (1 - X) * p.gAT + X * p.gBT + R * mixingEntropy(X);
+  return phaseG(p, X) - T_REF * dgdT;
 }
 
 /** H_lat = Σ f h(X) of a mixture, kJ/mol. */

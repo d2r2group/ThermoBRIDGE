@@ -25,7 +25,7 @@ export default defineConfig(
       "@typescript-eslint/no-misused-promises": "error",
     },
   },
-  // No import cycles among the sources, type-only imports included (plan §12.2 CR3).
+  // No import cycles among the sources (plan §12.2 CR3). The rule ignores type-only imports.
   {
     files: ["src/**/*.ts"],
     plugins: { "import-x": importX },
@@ -35,6 +35,17 @@ export default defineConfig(
       "import-x/resolver-next": [createNodeResolver({ extensions: [".ts", ".js"] })],
     },
     rules: { "import-x/no-cycle": "error" },
+  },
+  // The α mode's worker bundle stays free of the store (plan §13.2 CR6): it reaches the diagram
+  // pipeline in physics/diagram.ts.
+  {
+    files: ["src/ui/alphaWorker.ts", "src/ui/alphaCache.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ regex: "(^|/)state$", message: "The worker must not import the store." }] },
+      ],
+    },
   },
   prettier,
 );

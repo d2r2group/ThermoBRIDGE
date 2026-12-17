@@ -8,6 +8,7 @@
 
 import { invariantsOf } from "../physics/events";
 import { nameField, type NamedField } from "../physics/fields";
+import { spanOf } from "../physics/hull";
 import { spokenName } from "./compoundText";
 import { formatComposition, formatTemperature } from "./format";
 import { EYE, EYE_OFF, icon } from "./icons";
@@ -132,7 +133,7 @@ export function readoutRows(state: Readonly<State>): ReadoutRow[] {
   const naming = state.diagram.naming;
   return state.atCut.map((f) => {
     const named = nameField(naming, f);
-    const [from, to] = named.kind === "single" ? named.X : [named.ends[0].X, named.ends[1].X];
+    const [from, to] = spanOf(named);
     // A line compound's field has no width.
     const where =
       from === to
@@ -210,5 +211,5 @@ export function createReadout(container: HTMLElement, store: Store): void {
   sync();
   syncInvariants();
   store.watch(["atCut", "cut", "components", "showLever", "X0", "mode"], sync);
-  store.watch(["diagram", "mode", "alphaMoving"], syncInvariants);
+  store.watch(["diagram", "mode", "alpha.moving"], syncInvariants);
 }

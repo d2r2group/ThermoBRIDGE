@@ -9,7 +9,7 @@ import { sameParams, type Compound, type Params } from "../physics/gibbs";
 import type { PlotWindow } from "../physics/plotWindow";
 import { PRESETS, type PresetId } from "../physics/presets";
 import { checkParams, checkSystem, type SystemKey, type ValidityIssue } from "../physics/validity";
-import { DEFAULT_COMPONENTS, type Components } from "./state";
+import { DEFAULT_COMPONENTS, type Components } from "../physics/diagram";
 
 /** The numeric inputs of the Parameters panel: the parameters, the compound's and the window edges. */
 export type FieldKey = SystemKey;
@@ -61,6 +61,13 @@ export const FIELDS: readonly FieldSpec[] = [
   ...WINDOW_FIELDS,
 ];
 export const FIELD_KEYS: readonly FieldKey[] = FIELDS.map((f) => f.key);
+
+/** The parameters in the file's and the link's order (systemFile.ts, link.ts). */
+export const PARAM_KEYS = ["TmA", "TmB", "dsA", "dsB", "alphaL", "alphaS"] as const;
+/** The window's edges, in the same order. */
+export const WINDOW_KEYS = ["Tmin", "Tmax"] as const;
+/** The compound's numbers but α_γ, in the same order; a link writes α_γ last, a file by name. */
+export const COMPOUND_KEYS = ["Xc", "dhf", "dsf"] as const;
 
 /**
  * A record with one entry for each of `keys`. `Object.fromEntries` types its result by `string`,

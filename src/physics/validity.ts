@@ -197,7 +197,7 @@ export function checkSystem(params: Params, window: PlotWindow, scanned?: Scan |
 
   try {
     const s = scanned && scanIsFor(scanned, params, window) ? scanned : scan(params, window);
-    boundaries(params, window, s);
+    boundaries(s);
     return { ok: true, scan: s };
   } catch (err) {
     if (!(err instanceof HullError || err instanceof EventError)) throw err;

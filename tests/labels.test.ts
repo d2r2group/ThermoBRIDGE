@@ -72,7 +72,7 @@ const halfWidth = (name: string) => 4 * name.length;
 /** The row hulls at the label raster's own rows, as the diagram's raster gives them at 1 px rows. */
 const hullsOf = (sys: TestSystem, size: PlotSize) =>
   rowHulls(sys.params, sys.window, Math.round(size.height / LABEL_CELL));
-const namingOf = (sys: TestSystem) => naming(sys.params, sys.window, scanOf(sys));
+const namingOf = (sys: TestSystem) => naming(scanOf(sys));
 const labelsOf = (sys: TestSystem, size: PlotSize): FieldLabel[] =>
   fieldLabels(sys.window, namingOf(sys), size, hullsOf(sys, size), halfWidth);
 
@@ -81,7 +81,7 @@ function nameAt(sys: TestSystem, size: PlotSize, x: number, y: number): string {
   const T = TAt(y, sys.window, size);
   const X = x / size.width;
   const hull = sliceHull(sys.params, T);
-  const named = naming(sys.params, sys.window, scanOf(sys)).name(hull);
+  const named = naming(scanOf(sys)).name(hull);
   const k = hull.fields.findIndex((f) =>
     f.kind === "single" ? X >= f.X[0] && X <= f.X[1] : X >= f.ends[0].X && X <= f.ends[1].X,
   );

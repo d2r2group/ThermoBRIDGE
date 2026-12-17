@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alphaSizes, wideBox } from "../src/ui/alphaLayout";
+import { alphaBoxGeometry, alphaSizes, wideBox } from "../src/ui/alphaLayout";
 import { coolingSizes } from "../src/ui/coolingLayout";
 import { WIDE_MAX, widestBox } from "../src/ui/geometry";
 
@@ -23,6 +23,50 @@ describe("alphaSizes", () => {
     expect(alphaSizes(1500, 781)).toEqual({ wide: true, box: 827, free: 210 });
     expect(alphaSizes(1500, 781, 359).box).toBe(781);
     expect(alphaSizes(2400, 781).box).toBe(888);
+  });
+});
+
+describe("alphaBoxGeometry", () => {
+  it("stands the sliders upright in a wide column, flat in a narrower one, else in the pad's place", () => {
+    // Under a 781 × 391 px diagram: 794 px wide, the pad 429 − 60 px, a 326 px column.
+    const wide = alphaBoxGeometry({ width: 781, height: 391 }, null);
+    expect(wide).toMatchObject({ width: 794, height: 429, side: 369, free: 326 });
+    expect(wide).toMatchObject({ sliders: "upright", reach: 0, tight: false, narrowRow: false });
+    expect(alphaBoxGeometry({ width: 480, height: 240 }, null)).toMatchObject({
+      free: 176,
+      sliders: "flat",
+      narrowRow: true,
+      rowFromTmb: false,
+      fieldsUnits: false,
+    });
+    expect(alphaBoxGeometry({ width: 360, height: 180 }, null)).toMatchObject({
+      free: 116,
+      sliders: "swap",
+      rowFromTmb: true,
+      fieldsStacked: false,
+    });
+  });
+
+  it("is as tall as the diagram beside it, with the empty column as given", () => {
+    for (const free of [140, 210]) {
+      const g = alphaBoxGeometry({ width: 718, height: 359 }, free);
+      expect(g).toMatchObject({ ...wideBox(718, free), free, reach: 0 });
+    }
+    expect(alphaBoxGeometry({ width: 718, height: 359 }, 140).fieldsUnits).toBe(false);
+    expect(alphaBoxGeometry({ width: 718, height: 359 }, 210).fieldsUnits).toBe(true);
+  });
+
+  it("reaches under the T axis, then tightens, on the narrowest boxes", () => {
+    expect(alphaBoxGeometry({ width: 220, height: 110 }, null)).toMatchObject({
+      width: 243,
+      reach: 10,
+      free: 56,
+      tight: false,
+      fieldsStacked: true,
+    });
+    // The whole margin is not enough: narrower gaps and T_m,B column, then a smaller pad.
+    const tight = alphaBoxGeometry({ width: 200, height: 200 }, null);
+    expect(tight).toMatchObject({ reach: 50, tight: true, side: 143, free: 56 });
   });
 });
 

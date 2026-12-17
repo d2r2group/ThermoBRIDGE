@@ -117,7 +117,7 @@ describe("the guide lines meet the diagram's boundaries", () => {
     "%s: each touching point lies within 0.5 px of a boundary at the cut",
     (_, sys) => {
       const scanned = scanOf(sys);
-      const lines = boundaries(sys.params, sys.window, scanned);
+      const lines = boundaries(scanned);
       // Near a critical point the boundary turns vertical and its 1 K chords cut the corner;
       // within an event the cut sits on an invariant line rather than a boundary.
       const near = (T: number) => scanned.events.some((e) => Math.abs(e.T - T) < 3);

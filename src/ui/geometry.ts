@@ -126,6 +126,12 @@ export const TICK_SPACING = 50;
 export const X_LABEL_INSET = 6;
 
 /**
+ * A text's estimated width per character before layout, CSS px, at each of the plots' text sizes
+ * (styles/tokens.css `--plot-font-*`): 11 px (xs), 12 px (sm) and 14 px (lg).
+ */
+export const PX_PER_CHAR = { xs: 6, sm: 7, lg: 8 } as const;
+
+/**
  * The width of an SVG text element's text, CSS px. Before layout (or before its font has loaded)
  * it has no length yet, so it is estimated at `pxPerChar` per character.
  */

@@ -1,0 +1,156 @@
+/* What the plots share (plan §4 items 1–3): the axes and their labels, the frame, the halo under
+   their texts, the event markers, and the guide lines and markers of the diagram and the slice
+   panel. Each plot's own rules follow in diagram.css, slice.css, alpha.css, alpha-controls.css
+   and cooling.css, in that order (style.css). */
+
+/* Axis labels: the variables T, X and g in italic, units upright, the subscript of X_B upright and
+   the superscript of Δg^{M,r} in italic. */
+.axis-label .symbol {
+  font-style: italic;
+}
+
+.axis-label .sup {
+  font-size: 0.8em;
+  font-style: italic;
+}
+
+/* And the subscripts of a compound's formula with decimal subscripts (A₀.₅₇B₀.₄₃). */
+.axis-label .sub,
+.field-label .sub,
+.band-label .sub,
+.lever-fraction .sub,
+.lever-summary .sub,
+.alpha-summary .sub {
+  font-size: 0.8em;
+}
+
+/* Hidden metastable lines (plan §8 row 5). The stable ones always stay. */
+.hide-metastable .metastable {
+  display: none;
+}
+
+/* The top and right edges of each plot, in the axis colour, so the axes close into a frame. */
+.frame {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+/* Square ends carry each line half its width past the corner, into the line it meets, so no
+   corner of a plot misses a pixel (the axes have no outer ticks to cover them), as in pTerrain. */
+.frame,
+.axis .domain {
+  stroke-linecap: square;
+}
+
+/* The axes of every plot (.plot: the phase diagram, the slice panel and the cooling curve). */
+.plot .axis {
+  color: var(--muted);
+  /* d3 sets font-family="sans-serif" on each axis. */
+  font-family: inherit;
+  font-size: var(--plot-font-sm);
+}
+
+.plot .axis-label {
+  fill: var(--fg);
+  font-size: var(--plot-font-md);
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+/* A halo of the background under a text, so that it reads over lines, ticks and fields. */
+.halo-text {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+/* The event markers (eventMarkers.ts), each on a halo of the background so it reads over lines
+   and fields: filled in the prefix's colour and outlined in --boundary, or open, filled with the
+   background and outlined in the colour; the critical and congruent points in --boundary. */
+.event-point .halo {
+  fill: var(--bg);
+  stroke: var(--bg);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.event-point .mark {
+  fill: var(--boundary);
+  stroke: var(--boundary);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+/* ⊙'s centre dot. */
+.event-point .dot {
+  fill: var(--boundary);
+}
+
+.event-point[data-family="eu"] {
+  --marker: var(--invariant-eu);
+}
+
+.event-point[data-family="mono"] {
+  --marker: var(--invariant-mono);
+}
+
+.event-point[data-family="meta"] {
+  --marker: var(--invariant-meta);
+}
+
+.event-point[data-family="peri"] {
+  --marker: var(--invariant-peri);
+}
+
+.event-point[data-family="syn"] {
+  --marker: var(--invariant-syn);
+}
+
+.event-point:not([data-family="point"]) .mark {
+  fill: var(--marker);
+}
+
+.event-point[data-open="true"] .mark {
+  fill: var(--bg);
+  stroke: var(--marker, var(--boundary));
+  stroke-width: 1.75;
+}
+
+/* Guide lines are dotted, so they stay apart from the dashed metastable lines (plan §1). */
+.guide {
+  stroke-width: 1.5;
+  stroke-dasharray: 0 4;
+  stroke-linecap: round;
+}
+
+.guide.stable {
+  stroke: var(--boundary);
+}
+
+.guide.metastable {
+  stroke: var(--boundary-metastable);
+}
+
+/* pTerrain's neutral markers, on the touching points and where the cut meets their boundaries. */
+.touch-marker {
+  fill: var(--bg);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+/* On an invariant, the slice panel's three touching points carry its event marker
+   (eventMarkers.ts). */
+.touch-symbol {
+  pointer-events: none;
+}
+
+.touch-marker.stable {
+  stroke: var(--boundary);
+}
+
+.touch-marker.metastable {
+  stroke: var(--boundary-metastable);
+}

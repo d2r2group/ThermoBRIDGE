@@ -8,7 +8,7 @@
 import { computeAlpha, type Cached } from "./alphaCache";
 import { quantise, type AlphaPoint } from "./alphaPoint";
 import { named, type NameRules } from "../physics/fields";
-import type { Diagram } from "./state";
+import type { Diagram } from "../physics/diagram";
 
 /** A diagram as the worker posts it: plain data, the naming's rules in place of its function. */
 export type PostedDiagram = Omit<Diagram, "naming"> & { naming: NameRules };

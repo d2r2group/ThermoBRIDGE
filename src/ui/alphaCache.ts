@@ -8,7 +8,7 @@ import { COARSE_STEP, EventError } from "../physics/events";
 import { HullError } from "../physics/hull";
 import { checkSystem } from "../physics/validity";
 import { alphaSystem, quantise, type AlphaPoint } from "./alphaPoint";
-import { computeDiagram, DEFAULT_COMPONENTS, type Diagram } from "./state";
+import { computeDiagram, DEFAULT_COMPONENTS, type Diagram } from "../physics/diagram";
 
 /** A map that keeps its `capacity` most recently used entries. */
 export class Lru<K, V> {

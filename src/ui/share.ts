@@ -3,7 +3,7 @@
 // share sheet on a phone and the clipboard elsewhere, or shown under the button when it can be
 // neither shared nor copied.
 
-import { report, setLabel } from "./buttons";
+import { labelledButton, report, setLabel } from "./buttons";
 import { CHECK, SHARE } from "./icons";
 import type { Store } from "./state";
 import { shareUrl } from "./link";
@@ -18,13 +18,13 @@ export const COPIED_STATUS = "Link copied";
 export function createShare(bar: HTMLElement, store: Store): void {
   const box = document.createElement("div");
   box.className = "share-box";
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "share btn";
-  setLabel(button, SHARE, "Share");
-  button.title =
+  const button = labelledButton(
+    "share",
+    SHARE,
+    "Share",
     "Share a link to the applied system and this view, or to the α mode at this system, or to " +
-    "the cooling mode at this point";
+      "the cooling mode at this point",
+  );
   // A label that changes is not announced, so a live status says that the link was copied.
   const status = document.createElement("span");
   status.className = "visually-hidden";

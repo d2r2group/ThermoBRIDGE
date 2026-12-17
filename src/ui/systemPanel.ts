@@ -9,30 +9,31 @@
 import { MODE_INFO } from "./modes";
 import type { ValidityIssue } from "../physics/validity";
 import { formatEnthalpy } from "./format";
-import type { Components, State, Store } from "./state";
+import type { State, Store } from "./state";
+import type { Components } from "../physics/diagram";
 import {
   cleanComponent,
   compoundChoice,
-  COMPOUND_FIELDS,
+  COMPOUND_KEYS,
   FIELD_KEYS,
   prepareSystem,
   recordOf,
   systemFrom,
   systemValues,
-  WINDOW_FIELDS,
+  WINDOW_KEYS,
   type CompoundChoice,
   type FieldKey,
 } from "./systemFields";
-import { cleanName, type SystemSpec } from "./systemFile";
+import { appliedSystem, cleanName, type SystemSpec } from "./systemFile";
 import { buildForm, compoundLegendText } from "./systemForm";
 import { createFileActions } from "./systemIO";
 
-const WINDOW_KEYS: ReadonlySet<FieldKey> = new Set(WINDOW_FIELDS.map((f) => f.key));
-const COMPOUND_KEYS: readonly FieldKey[] = COMPOUND_FIELDS.map((f) => f.key);
+/** The compound's fields: its numbers, then α_γ. */
+const COMPOUND_INPUTS: readonly FieldKey[] = [...COMPOUND_KEYS, "alphaG"];
 
 /** The compound's fields that a choice leaves unused: all without a compound, α_γ for a line. */
 function unusedCompoundKeys({ on, width }: CompoundChoice): FieldKey[] {
-  if (!on) return [...COMPOUND_KEYS];
+  if (!on) return [...COMPOUND_INPUTS];
   return width === "line" ? ["alphaG"] : [];
 }
 
@@ -98,7 +99,7 @@ export function createSystemPanel(container: HTMLElement, store: Store): SystemP
   );
 
   const { nameInput, inputs, names, auto, enthalpies, compound, widths, compoundLegend } =
-    buildForm(form, apply, actions);
+    buildForm(form, apply, actions.element);
 
   details.append(summary, form);
   const warning = document.createElement("div");
@@ -187,23 +188,29 @@ export function createSystemPanel(container: HTMLElement, store: Store): SystemP
     compoundLegend.textContent = compoundLegendText(choice.width);
     for (const radio of Object.values(widths)) radio.disabled = !choice.on;
     const unused = new Set(unusedCompoundKeys(choice));
-    for (const key of COMPOUND_KEYS) {
+    for (const key of COMPOUND_INPUTS) {
       inputs[key].disabled = unused.has(key);
       if (unused.has(key)) inputs[key].removeAttribute("aria-invalid");
     }
   };
 
+  /** Fills the names, every field and the boxes with `system`, without applying it. */
+  const fillFrom = ({ name, components, params, window, auto: on }: SystemSpec) => {
+    nameInput.value = name;
+    names.A.value = components.A;
+    names.B.value = components.B;
+    const values = systemValues(params, window);
+    for (const key of FIELD_KEYS) show(key, values[key]);
+    auto.checked = on;
+    for (const key of WINDOW_KEYS) inputs[key].disabled = on;
+    setChoice(compoundChoice(params));
+    showEnthalpies();
+    return values;
+  };
+
   /** Fills every field and the boxes with the applied system, discarding unapplied edits. */
   const fill = (state: Readonly<State>) => {
-    const values = systemValues(state.params, state.window);
-    for (const key of FIELD_KEYS) show(key, values[key]);
-    nameInput.value = state.name;
-    names.A.value = state.components.A;
-    names.B.value = state.components.B;
-    setAuto(state.auto);
-    setChoice(compoundChoice(state.params));
-    showIssues([], values);
-    showEnthalpies();
+    showIssues([], fillFrom(appliedSystem(state)));
     apply.disabled = true;
   };
 
@@ -276,16 +283,8 @@ export function createSystemPanel(container: HTMLElement, store: Store): SystemP
   });
 
   /** Fills the names, every field and the box with `system`, and applies them with the cut reset. */
-  const importSystem = ({ name, components, params, window, auto: on }: SystemSpec) => {
-    nameInput.value = name;
-    names.A.value = components.A;
-    names.B.value = components.B;
-    const values = systemValues(params, window);
-    for (const key of FIELD_KEYS) show(key, values[key]);
-    auto.checked = on;
-    for (const key of WINDOW_KEYS) inputs[key].disabled = on;
-    setChoice(compoundChoice(params));
-    showEnthalpies();
+  const importSystem = (system: SystemSpec) => {
+    fillFrom(system);
     const ok = applyFields(true);
     if (!ok) apply.disabled = false;
     return ok;
@@ -305,7 +304,7 @@ export function createSystemPanel(container: HTMLElement, store: Store): SystemP
   const lock = (locked: boolean) => {
     for (const control of form.elements) {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLButtonElement)) continue;
-      if (!control.classList.contains("export")) control.disabled = locked;
+      if (control !== actions.exportButton) control.disabled = locked;
     }
   };
   const refill = (state: Readonly<State>) => {

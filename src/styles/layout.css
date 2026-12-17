@@ -56,7 +56,7 @@
   }
 }
 
-/* Relative, for the α mode's pad over the lower plot's box (plots.css). */
+/* Relative, for the α mode's pad over the lower plot's box (alpha.css). */
 .plots {
   position: relative;
   flex: 0 1 var(--plots-width);
@@ -156,8 +156,9 @@
 }
 
 /* On a phone the two links and the button, with the full gaps and padding, no longer fit one
-   line, so they tighten, as in pTerrain. */
-@media (max-width: 33.5rem) {
+   line, so they tighten, as in pTerrain. The footer is outside #app, so this is the window's
+   width: the page's 33.5rem (as the cooling row's below) and the body's padding, 2 × 1rem. */
+@media (max-width: 35.5rem) {
   .site-footer {
     column-gap: 0.6rem;
   }

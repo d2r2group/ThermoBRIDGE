@@ -292,7 +292,7 @@
 .export-row {
   /* A container, for the narrow rules below; lifted, as containment makes it a stacking
      context, so that Figure's menu stays over the panel after it. */
-  container-type: inline-size;
+  container: export-row / inline-size;
   position: relative;
   z-index: 2;
   display: grid;
@@ -320,13 +320,13 @@
 
 /* Too narrow for an icon beside "Export figure(s)…": the labels alone, and on the narrowest
    phones less padding. */
-@container (max-width: 23rem) {
+@container export-row (max-width: 23rem) {
   .export-row .btn .icon {
     display: none;
   }
 }
 
-@container (max-width: 19rem) {
+@container export-row (max-width: 19rem) {
   .export-row .btn {
     padding: 0 0.25rem;
   }

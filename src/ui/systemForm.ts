@@ -4,7 +4,7 @@
 // Window legend. systemPanel.ts fills it and reads it.
 
 import type { Compound } from "../physics/gibbs";
-import type { Components } from "./state";
+import type { Components } from "../physics/diagram";
 import {
   COMPONENT_FIELDS,
   COMPONENT_NAME_MAX,

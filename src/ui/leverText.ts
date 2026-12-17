@@ -43,7 +43,7 @@ export function leverRows(l: Lever): LeverRow[] {
   if (l.kind === "invariant") {
     return l.phases.map((p) => ({ name: p.name, X: formatComposition(p.X), share: null }));
   }
-  const shares = percents(l.phases[0].fraction!);
+  const shares = percents(l.phases[0].f);
   return l.phases.map((p, k) => ({
     name: p.name,
     X: formatComposition(p.X),
@@ -77,7 +77,7 @@ export interface LeverArm {
 export function leverArms(l: Lever): LeverArm[] {
   if (l.kind !== "tie") return [];
   const [p, q] = l.phases;
-  const [sp, sq] = percents(p.fraction!);
+  const [sp, sq] = percents(p.f);
   return [
     { from: l.X0, to: p.X, text: `${q.name} ${pct(sq)}` },
     { from: l.X0, to: q.X, text: `${p.name} ${pct(sp)}` },

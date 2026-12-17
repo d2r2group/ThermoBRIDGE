@@ -274,3 +274,69 @@ test("a series in the mode cuts 1 K below each path event and at the bottom", as
   // The page keeps its cooling point.
   await expect(page.locator(".path-knob")).toHaveAttribute("aria-valuenow", "600");
 });
+
+test("every --micro-* token follows the theme, or is a phase token both themes share", async ({
+  page,
+}) => {
+  await openAt(page, "h", 600, 0.3);
+  /** Each --micro-* token as declared for `selector`, and as the page resolves it now. */
+  const tokens = (selector: string) =>
+    page.evaluate((sel) => {
+      const declared: Record<string, string> = {};
+      for (const sheet of document.styleSheets) {
+        for (const rule of sheet.cssRules) {
+          if (!(rule instanceof CSSStyleRule) || rule.selectorText !== sel) continue;
+          for (const name of rule.style) {
+            if (name.startsWith("--micro-"))
+              declared[name] = rule.style.getPropertyValue(name).trim();
+          }
+        }
+      }
+      const style = getComputedStyle(document.documentElement);
+      const resolved = Object.fromEntries(
+        Object.keys(declared).map((name) => [name, style.getPropertyValue(name).trim()]),
+      );
+      return { declared, resolved };
+    }, selector);
+  const light = await tokens(":root");
+  /** The fills of the pieces, which take the tokens. */
+  const fill = () =>
+    micro(page)
+      .locator(".micro-piece")
+      .evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).fill))].sort().join());
+  const lightFill = await fill();
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  const dark = await tokens(':root[data-theme="dark"]');
+  const resolvedDark = await page.evaluate(
+    (names) =>
+      Object.fromEntries(
+        names.map((n) => [
+          n,
+          getComputedStyle(document.documentElement).getPropertyValue(n).trim(),
+        ]),
+      ),
+    Object.keys(light.declared),
+  );
+  expect(Object.keys(light.declared).sort()).toEqual([
+    "--micro-alpha",
+    "--micro-beta",
+    "--micro-compound",
+    "--micro-edge",
+    "--micro-l1",
+    "--micro-l2",
+  ]);
+  for (const [name, value] of Object.entries(light.declared)) {
+    if (/^var\(--phase-(solid|liquid|compound)\)$/.test(value)) continue;
+    expect(dark.declared[name], name).toBeDefined();
+    expect(resolvedDark[name], name).not.toBe(light.resolved[name]);
+  }
+  // The pieces follow at once, without a redraw: (h) at 600 K is α and β.
+  await expect.poll(fill).not.toBe(lightFill);
+  // The exported microstructure stays light: β's light shade, not its dark one.
+  const square = text(
+    (await exportSvg(page, false)).entries.find((e) => e.name.endsWith("-microstructure.svg"))!
+      .data,
+  );
+  expect(square).toMatch(/rgb\(63, 92, 179\)|#3f5cb3/i);
+  expect(square).not.toMatch(/rgb\(62, 80, 137\)|#3e5089/i);
+});

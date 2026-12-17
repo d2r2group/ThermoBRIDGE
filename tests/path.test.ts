@@ -15,7 +15,7 @@ import {
 import { INVARIANT_KINDS, isCongruent, isInvariant, scan, type Scan } from "../src/physics/events";
 import { COMPOUND, LIQUID, phaseAt, SOLID, type Params, type Phase } from "../src/physics/gibbs";
 import { sliceHull } from "../src/physics/hull";
-import { lever } from "../src/physics/lever";
+import { leverFractions } from "../src/physics/lever";
 import {
   coolingPath,
   crosses,
@@ -59,7 +59,7 @@ function diagramOf(sys: Sys): PathDiagram {
   let d = diagrams.get(sys.id);
   if (!d) {
     const s: Scan = scan(sys.params, sys.window);
-    d = { scan: s, boundaries: boundaries(sys.params, sys.window, s) };
+    d = { scan: s, boundaries: boundaries(s) };
     diagrams.set(sys.id, d);
   }
   return d;
@@ -80,11 +80,9 @@ const sys = (id: PresetId): Sys => ({ ...preset(id), id });
 
 /** H_lat from the hull at T alone, not from the path. */
 function hullLatent(params: Params, T: number, X0: number): number {
-  const l = lever(X0, sliceHull(params, T).fields, { solid: "S", compound: null });
-  return latentEnthalpy(params, {
-    T,
-    phases: l.phases.map((p) => ({ phase: p.phase, X: p.X, f: p.fraction! })),
-  });
+  const l = leverFractions(X0, sliceHull(params, T).fields);
+  if (l.kind === "invariant") throw new Error("an invariant among a hull's fields");
+  return latentEnthalpy(params, { T, phases: l.phases });
 }
 
 /** A path's fractions sum to 1 and reproduce its X₀, T falls, and each leg keeps one field. */
@@ -275,6 +273,33 @@ describe("enthalpy", () => {
     },
   );
 
+  /** The closed form `enthalpy` had before it read g from `phaseAt` (plan §13.2 CR6). */
+  function closedForm(params: Params, phase: string, X: number): number {
+    const dhA = (params.TmA * params.dsA) / 1000;
+    const dhB = (params.TmB * params.dsB) / 1000;
+    const xy = X * (1 - X);
+    if (phase === LIQUID) return params.alphaL * xy;
+    if (phase === SOLID) return -(1 - X) * dhA - X * dhB + params.alphaS * xy;
+    const c = params.compound!;
+    if (c.width === "line") return -(1 - c.Xc) * dhA - c.Xc * dhB + c.dhf;
+    const ah = c.dhf - c.alphaG * c.Xc * c.Xc;
+    const bh = c.dhf - c.alphaG * (1 - c.Xc) * (1 - c.Xc);
+    return -(1 - X) * (dhA - ah) - X * (dhB - bh) + c.alphaG * xy;
+  }
+
+  it("matches its former closed form within 10⁻⁹ on every preset", () => {
+    for (const { params } of [...PRESETS, ...Object.values(PANELS)]) {
+      for (const phase of [LIQUID, SOLID, ...(params.compound ? [COMPOUND] : [])]) {
+        for (let k = 0; k <= 20; k++) {
+          const X = k / 20;
+          expect(Math.abs(enthalpy(params, phase, X) - closedForm(params, phase, X))).toBeLessThan(
+            1e-9,
+          );
+        }
+      }
+    }
+  });
+
   it.each(cases)(
     "%s at X₀ = %s: H is continuous at boundaries and every arrest gives off heat",
     (_, X0, s) => {
@@ -436,7 +461,7 @@ describe("ledger", () => {
     return constituentsAt(l, T).map((c) => ({
       kind: c.constituent.kind,
       event: c.constituent.event,
-      phases: c.phases.map((p) => p.phase.phase).join("+"),
+      phases: c.phases.map((p) => p.phase).join("+"),
       total: c.total,
     }));
   };
@@ -470,7 +495,7 @@ describe("ledger", () => {
         .filter((c) => c.constituent.kind === kind)
         .flatMap((c) => c.phases)
         .filter((p) => p.X < 0.5)
-        .reduce((a, p) => a + p.amount, 0);
+        .reduce((a, p) => a + p.f, 0);
     const ratio = (T: number) => alphaIn(T, "primary") / alphaIn(T, "colony");
     for (const T of [600, 500, 400, 300]) expect(ratio(T)).toBeCloseTo(ratio(Te), 9);
     const precipitates = constituentsAt(l, 300).find((c) => c.constituent.kind === "precipitates")!;

@@ -12,6 +12,24 @@ export function setLabel(button: HTMLButtonElement, body: string, text: string):
   button.append(label);
 }
 
+/**
+ * A `btn` button of class `cls` with an icon, the text label that names it (`setLabel`) and
+ * `title` as its tooltip.
+ */
+export function labelledButton(
+  cls: string,
+  body: string,
+  text: string,
+  title: string,
+): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `btn ${cls}`;
+  setLabel(button, body, text);
+  button.title = title;
+  return button;
+}
+
 /** Logs a failure of an async listener, whose returned promise the browser drops. */
 export function report(err: unknown): void {
   console.error("ThermoBRIDGE:", err);

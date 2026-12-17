@@ -10,10 +10,10 @@ import { line, scaleLinear, select } from "d3";
 import { timeAt, type CoolingCurve } from "../physics/enthalpy";
 import type { PathEvent } from "../physics/path";
 import { AXIS_LABELS, setAxisLabel } from "./axisLabels";
-import { formatInvariantT, formatTemperature } from "./format";
+import { formatInvariantT, formatTemperature, formatX0 } from "./format";
 import { drawYAxis, placeYLabel } from "./axes";
 import { frameTopRight } from "./geometry";
-import { pathEventText } from "./logo";
+import { PATH_EVENT_NAMES, pathEventText } from "./logo";
 import { COOLING_FAILED, fitSvg, type PanelHandle } from "./panel";
 import type { State, Store } from "./state";
 
@@ -49,7 +49,7 @@ export interface CurveMark {
 
 /** An arrest's name: "Eutectic arrest, 634 K". */
 export const arrestText = (e: PathEvent) =>
-  `${e.kind[0]!.toUpperCase()}${e.kind.slice(1)} arrest, ${formatInvariantT(e.T)}`;
+  `${PATH_EVENT_NAMES[e.kind]} arrest, ${formatInvariantT(e.T)}`;
 
 /** The path events at or above T, in the order the cooling reaches them, as the curve marks them. */
 export function curveMarks(
@@ -82,7 +82,7 @@ export function drawnCurve(curve: CoolingCurve, now: number, T: number): [number
 
 /** The time of the cooling point: Play's, else when the curve reaches the cut. */
 export const coolingNow = (state: Readonly<State>, curve: CoolingCurve) =>
-  state.coolTime ?? timeAt(curve, state.cut);
+  state.cool.time ?? timeAt(curve, state.cut);
 
 /** Builds the cooling curve in `box`; `resize` gives it its size. */
 export function createCoolingCurve(box: HTMLElement, store: Store): PanelHandle<CurveGeometry> {
@@ -102,7 +102,7 @@ export function createCoolingCurve(box: HTMLElement, store: Store): PanelHandle<
     .attr("class", "cooling-dot")
     .attr("r", DOT_R)
     .attr("aria-hidden", "true");
-  const empty = plot.append("text").attr("class", "cooling-empty").text(COOLING_FAILED);
+  const empty = plot.append("text").attr("class", "cooling-empty halo-text").text(COOLING_FAILED);
 
   let own: CurveGeometry = {
     width: 0,
@@ -129,7 +129,7 @@ export function createCoolingCurve(box: HTMLElement, store: Store): PanelHandle<
     // Its own group: the curve is drawn while the diagram's and slice panel's labels are hidden.
     if (ownAxis) placeYLabel(yLabel.node()!, yAxis.node()!, height, margin, "cooling");
 
-    const cooling = state.cooling;
+    const cooling = state.cool.path;
     empty
       .attr("display", cooling ? "none" : null)
       .attr("x", width / 2)
@@ -177,7 +177,7 @@ export function createCoolingCurve(box: HTMLElement, store: Store): PanelHandle<
       .selectAll<SVGTextElement, CurveMark>("text")
       .data(marks.filter((m) => m.t1 !== null))
       .join("text")
-      .attr("class", "arrest-label")
+      .attr("class", "arrest-label halo-text")
       .text((m) => m.text)
       .each(function (m) {
         // Above its flat stretch, from its start; moved left where it would pass the SVG's right
@@ -191,12 +191,12 @@ export function createCoolingCurve(box: HTMLElement, store: Store): PanelHandle<
     const arrests = marks.filter((m) => m.t1 !== null).map((m) => m.text);
     svg.attr(
       "aria-label",
-      `Cooling curve of X₀ = ${cooling.X0.toFixed(3)}, at ${formatTemperature(state.cut)}` +
+      `Cooling curve of X₀ = ${formatX0(cooling.X0)}, at ${formatTemperature(state.cut)}` +
         (arrests.length ? `; arrests so far: ${arrests.join("; ")}` : ""),
     );
   };
 
-  store.watch(["mode", "cooling", "cut", "coolTime", "window"], (state) => draw(state));
+  store.watch(["mode", "cool.path", "cut", "cool.time", "window"], (state) => draw(state));
   void document.fonts?.ready.then(() => draw());
 
   return {

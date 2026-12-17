@@ -1,6 +1,21 @@
 /* The design tokens, light and dark (plan §4.1), the base rules and the shared button and field
    styles. */
 
+/* The breakpoints, which a custom property cannot hold in a query, each written where it applies.
+   On the page's width (`@container app`, #app, header.css):
+     61.7rem  the header compacts, Lever, Metastable and Share as icons alone (header.css);
+     47.3rem  the main row moves under the logo's line, and the plots' height fit follows
+              (header.css, layout.css);
+     33.5rem  the cooling row's buttons take a second line (layout.css), and the footer tightens
+              (layout.css, a media query at 35.5rem, as the footer is outside #app);
+     25.85rem the logo gives way to its ΔG^M mark (header.css);
+     21.2rem  the mode toggle takes a row of its own, and the plots' fit follows (header.css,
+              layout.css).
+   On the Parameters panel's width (`@container parameters`, parameters.css): two columns at
+   32–48.25rem, three at 48.25–64.5rem. On the export row's width
+   (`@container export-row`, parameters.css): its icons go below 23rem, padding narrows below
+   19rem. On the window's: the About overlay's list stacks below 30rem (overlay.css). */
+
 :root {
   /* Phase palette (plan §4.1). Fields use the base colour at --region-opacity. Curves use a darker
      shade with ≥ 3:1 contrast on the background. The compound γ takes pTerrain's vapour apricot
@@ -27,14 +42,27 @@
   --curve-compound: #ca7c59;
   --region-opacity: 0.3;
   /* The microstructure's phases (plan §9 phase 24, §10.4 item 12), at full strength: α the
-     solid's periwinkle and β a darker shade of it, L₁ the liquid's teal and L₂ a darker one, the
-     compound its apricot; the solid pieces are outlined in --micro-edge. */
-  --micro-alpha: #7c9be0;
+     solid's periwinkle and β a darker shade of it, L₁ the liquid's teal and L₂ a darker one, γ
+     the compound's apricot; the solid pieces are outlined in --micro-edge. β and L₂ differ from α
+     and L₁ by ΔE₀₀ 22.9/21.6/23.5/21.2 and 19.7/19.4/20.0/19.4 here (normal, protan, deutan,
+     tritan, Machado 2009), and in the dark theme, where they take the second shades' dark values,
+     by 29.5/29.3/28.8/29.3 and 28.9/28.4/28.8/28.9. The edge is 2.0–2.9 : 1 against the solids
+     here, and 2.2–6.2 : 1 there. */
+  --micro-alpha: var(--phase-solid);
   --micro-beta: #3f5cb3;
-  --micro-l1: #5fc4b8;
+  --micro-l1: var(--phase-liquid);
   --micro-l2: #2a8579;
-  --micro-compound: #f2a07b;
+  --micro-compound: var(--phase-compound);
   --micro-edge: rgb(0 0 0 / 0.45);
+
+  /* The plots' text sizes, CSS px (SVG text does not scale with the page's rem): the markers' and
+     pad's small print, the axes' numbers and most values, the axis labels, and the field names.
+     Before layout their widths are estimated at geometry.ts `PX_PER_CHAR`, 6, 7 and 8 px a
+     character at 11, 12 and 14 px. */
+  --plot-font-xs: 11px;
+  --plot-font-sm: 12px;
+  --plot-font-md: 13px;
+  --plot-font-lg: 14px;
 
   /* The one corner radius, for every button, field, menu, box and overlay, as in pTerrain. */
   --radius: 4px;
@@ -88,7 +116,9 @@
   --curve-liquid: #5fc4b8;
   --curve-compound: #f2a07b;
   --region-opacity: 0.4;
-  --micro-edge: rgb(0 0 0 / 0.6);
+  --micro-beta: #3e5089;
+  --micro-l2: #2b6d65;
+  --micro-edge: rgb(17 17 17 / 0.8);
 
   /* pTerrain's neutral near-black and near-white: pure black and white glare and smear on OLED.
      --muted is 6.6 : 1 here. */

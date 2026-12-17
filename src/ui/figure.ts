@@ -21,7 +21,8 @@ import type { PlotHandle } from "./diagram/phaseDiagram";
 import { frameTopRight, MARGIN, SLICE_MARGIN, xTicks, type PlotSize } from "./geometry";
 import { pngSide, withPhys } from "./png";
 import { KIND_COLOURS, TWO_PHASE_KINDS, type RegionKind } from "./regions";
-import { appendCheckerPatterns, type SliceHandle } from "./slicePanel";
+import { appendCheckerPatterns } from "./patterns";
+import type { SliceHandle } from "./slicePanel";
 import type { State } from "./state";
 
 export type FigureFormat = "svg" | "png";
@@ -306,7 +307,7 @@ function viewFields(
   size: PlotSize,
 ): FieldPaths {
   const { scan } = (views[0] ?? current).diagram;
-  return fieldPaths(fieldAreas(bands(scan.params, scan.window, scan)), scan.window, size);
+  return fieldPaths(fieldAreas(bands(scan)), scan.window, size);
 }
 
 /** The prefix of the field patterns' ids in an image. */

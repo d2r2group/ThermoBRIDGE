@@ -5,31 +5,18 @@
 // from intersecting X₀ with the diagram's boundaries and then solving the tie line's end onto X₀.
 // Between two path events the field is fixed: a *leg*.
 
-import {
-  isCongruent,
-  isInvariant,
-  type DiagramEvent,
-  type EventKind,
-  type Scan,
-  type TieAt,
-} from "./events";
-import type { NameRules } from "./fields";
+import type { Diagram } from "./diagram";
+import { isCongruent, isInvariant, type DiagramEvent, type EventKind, type TieAt } from "./events";
 import { LIQUID, phaseAt, type Params, type PhaseId } from "./gibbs";
-import { refineTie, type Field, type TieEnd } from "./hull";
-import { lever } from "./lever";
+import { fieldsFromTies, firstPhase, refineTie, type Field, type TieEnd } from "./hull";
+import { leverFractions, type PhaseShare } from "./lever";
+import { bracketRoot } from "./roots";
 import type { Boundary, BoundaryPoint } from "./boundaries";
-
-/** A phase of the mixture at one T: its composition and its mole fraction. */
-export interface PathPhase {
-  phase: PhaseId;
-  X: number;
-  f: number;
-}
 
 /** The mixture at one T: one phase, or the two ends of a tie line, X increasing. */
 export interface PathPoint {
   T: number;
-  phases: PathPhase[];
+  phases: PhaseShare[];
 }
 
 /** A boundary crossed by X₀, named from the fields on each side. */
@@ -66,10 +53,7 @@ export interface CoolingPath {
 }
 
 /** What the path needs of the diagram: its scan and its boundaries. */
-export interface PathDiagram {
-  scan: Scan;
-  boundaries: readonly Boundary[];
-}
+export type PathDiagram = Pick<Diagram, "scan" | "boundaries">;
 
 /** A path whose fields do not join up (a bug, not physics). */
 export class PathError extends Error {}
@@ -95,30 +79,19 @@ const LEG_EDGE = 1e-6;
 /** The boundary solve stops when the tie line's end lies this close to X₀. */
 const X_TOL = 1e-14;
 
-/** `lever` names the phases, which the path does not need. */
-const NAMING: NameRules = { solid: "S", compound: null };
-
 /** The mixture on `fields` at X₀. */
 function mixture(T: number, X0: number, fields: readonly Field[]): PathPoint {
-  const l = lever(X0, fields, NAMING);
+  const l = leverFractions(X0, fields);
   if (l.kind === "invariant") throw new PathError("an invariant among a hull's fields");
-  return { T, phases: l.phases.map((p) => ({ phase: p.phase, X: p.X, f: p.fraction! })) };
+  return { T, phases: l.phases };
 }
 
 /** The fields of a scan event's side, from its tie lines and the signature (hull.ts). */
-function fieldsOfTies(ties: readonly TieAt[], sig: string): Field[] {
-  const fields: Field[] = [];
-  let X = 0;
-  let phase: PhaseId = sig.split(" ")[0]!;
-  for (const [a, b] of ties) {
-    fields.push({ kind: "single", phase, X: [X, a.X] });
-    fields.push({ kind: "tie", ends: [a, b], slope: 0, intercept: 0 });
-    X = b.X;
-    phase = b.phase;
-  }
-  fields.push({ kind: "single", phase, X: [X, 1] });
-  return fields;
-}
+const fieldsOfTies = (ties: readonly TieAt[], sig: string): Field[] =>
+  fieldsFromTies(
+    firstPhase(sig),
+    ties.map((ends) => ({ kind: "tie", ends, slope: 0, intercept: 0 })),
+  );
 
 /** One phase at X₀. */
 const single = (T: number, phase: PhaseId, X0: number): PathPoint => ({
@@ -235,9 +208,8 @@ function solveCrossing(
     { phase: p, X: lerp(left.points, T) },
     { phase: q, X: lerp(right.points, T) },
   ];
-  let [ta, tb] = [T0, T1];
-  let fa = own.points[i]!.X - X0;
-  let fb = own.points[i + 1]!.X - X0;
+  const fa = own.points[i]!.X - X0;
+  const fb = own.points[i + 1]!.X - X0;
   // A vertex on X₀ is the crossing.
   const vertex = fb === 0 ? i + 1 : fa === 0 ? i : -1;
   if (vertex >= 0) {
@@ -245,34 +217,23 @@ function solveCrossing(
     return { T: own.points[vertex]!.T, ends: [at(left.points, p), at(right.points, q)] };
   }
   let best: Crossing | null = null;
-  let converged = false;
-  let moved: "a" | "b" | null = null;
-  for (let iter = 0; iter < 60; iter++) {
-    const T = Math.min(
-      tb,
-      Math.max(ta, fb === fa ? 0.5 * (ta + tb) : tb - (fb * (tb - ta)) / (fb - fa)),
-    );
+  const endAt = (T: number) => {
     const g = guess(T);
     const r = refineTie(phaseAt(params, p, T), phaseAt(params, q, T), g[0].X, g[1].X);
-    if (!r) break;
+    if (!r) return NaN;
     best = { T, ends: r.ends };
-    const f = r.ends[side].X - X0;
-    // At a steep boundary (near a critical point or a congruent one) the bracket in T closes
-    // before the end's X does.
-    converged = Math.abs(f) <= X_TOL || tb - ta <= 1e-12 * T;
-    if (converged) break;
-    if (f < 0 === fa < 0) {
-      ta = T;
-      fa = f;
-      if (moved === "a") fb /= 2;
-      moved = "a";
-    } else {
-      tb = T;
-      fb = f;
-      if (moved === "b") fa /= 2;
-      moved = "b";
-    }
-  }
+    return r.ends[side].X - X0;
+  };
+  // At a steep boundary (near a critical point or a congruent one) the bracket in T closes
+  // before the end's X does.
+  const { converged } = bracketRoot(endAt, T0, T1, {
+    falsi: true,
+    fa,
+    fb,
+    ftol: X_TOL,
+    rtol: 1e-12,
+    maxIter: 60,
+  });
   if (!best || !converged) {
     throw new PathError(
       `X₀ = ${X0}: the crossing of ${p}|${q} between ${T0.toFixed(4)} and ` +
