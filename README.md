@@ -49,10 +49,23 @@ Details has the key.
   compound or one with a range) and the window (fitted automatically while
   **auto** is ticked). Edits take effect on **Apply**, and only if they pass
   the validity checks.
-- **$\Delta g^M$ | α**, right of ⓘ, switches to the **α mode**, which drops the cut and the slice
+- **$\Delta g^M$ | α | $T(t)$**, right of ⓘ, switches modes. **$T(t)$**, the **cooling
+  mode**, follows one composition $X_0$ down in T in equilibrium: drag the vertical line or its
+  knob to move T, the triangle under the X axis or the slider atop the side column (under the
+  diagram when the panels sit beside it) to move $X_0$, pulled slightly onto the compositions
+  of the invariants and congruent points, with **Play** and **Restart**. Its
+  cooling curve (T against time, at a constant rate of heat extraction, with a flat arrest at
+  each invariant) and a schematic of the microstructure (12 grains seeded by $X_0$ and redrawn
+  when a drag of $X_0$ is let go, with lamellar colonies, shells, rims, precipitates and
+  droplets, each by area as its mole fraction and named with its share below) sit right of the
+  diagram where the window is wide enough, else in the slice's place, one over the other on a
+  narrow phone.
+  **Export figure(s)** then saves the three panels, at T or 1 K below each event on the path.
+  **α** switches to the **α mode**, which drops the cut and the slice
   for a pad of $\alpha_\mathrm{s}$ (across) and $\alpha_\mathrm{l}$ (up) and
-  a $T_\mathrm{m,B}$ slider: dragging the knob moves through the systems and
-  redraws the diagram as it goes, anywhere on the pad or, with **Stay on the
+  a $T_\mathrm{m,B}$ slider, right of the diagram where the window is wide enough (the value
+  fields dropping their units before the pad moves back under it): dragging the knob moves
+  through the systems and redraws the diagram as it goes, anywhere on the pad or, with **Stay on the
   axes** ticked, on the axes only. The open dots mark the grid presets, and a
   drag is pulled slightly onto them. Each quadrant's corner gives the signs of
   $\Delta h^{M,\mathrm{L}}$ and $\Delta h^{M,\mathrm{S}}$ (those of
@@ -68,7 +81,8 @@ Details has the key.
   of the slider.
 - **Export** / **Import** save and load a system as JSON; **Share** makes a
   link that opens the same system, cut and lever (e.g. `#h;T,700;X,.3`), or,
-  in the α mode, the same system in the α mode (`#h;A`).
+  in the α mode, the same system in the α mode (`#h;A`, or `#h;A,l` with **Stay on the axes**
+  ticked), or in the cooling mode the same cooling point (`#h;P,700,.3`).
 - **Export TDB** and **Export figure(s)**, above the Parameters panel, save a ZIP with the
   system's JSON file and the system as a CALPHAD database (checked with
   pycalphad), or the plots as SVG or PNG images: both together and each on its
@@ -134,6 +148,7 @@ npm run math          # re-render the Model Details formulas after editing them
 npm run mockup        # re-render assets/mockup.png (build and preview first)
 uvx --with pycalphad python scripts/crosscheck.py   # cross-check against pycalphad
 uvx --with pycalphad python scripts/crosscheck.py --tdb Eutectic.tdb   # check an exported TDB
+uvx --with pycalphad python scripts/crosscheck.py --path   # cooling paths' enthalpies against pycalphad
 ```
 
 The first Playwright run needs `npx playwright install chromium`. The physics

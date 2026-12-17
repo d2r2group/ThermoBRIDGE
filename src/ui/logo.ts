@@ -6,13 +6,18 @@
 // (logo-narrow.svg), which stays legible at the logo's height. It replaces the text heading and
 // keeps "ThermoBRIDGE" as its name. It is also a button that snaps the cut to the next stable
 // invariant above it, wrapping round to the lowest, as its tooltip says, where pTerrain's snaps to
-// the triple point. The α mode has no cut, so there it does nothing (§9 phase 16).
+// the triple point. The α mode has no cut, so there it does nothing (§9 phase 16); the cooling mode
+// moves the cooling point down to the next path event, and below the last back to the top (§9
+// phase 23).
 
 import logoNarrow from "../assets/logo-narrow.svg?raw";
 import logo from "../assets/logo.svg?raw";
 import type { DiagramEvent } from "../physics/events";
+import type { PathEvent, PathEventKind } from "../physics/path";
 import { formatInvariantT } from "./format";
-import { nextInvariant, type Store } from "./state";
+import { nextInvariant, type State, type Store } from "./state";
+import { nextPathEvent } from "./modes/cool";
+import type { Cooling } from "../physics/diagram";
 
 /** What the name's "BRIDGE" stands for, as the logo's tooltip and the About overlay spell it. */
 export const BRIDGE_MEANING = "Binary Regular-solution Interactive Diagram Generator for Education";
@@ -35,6 +40,43 @@ export function snapTitle(events: readonly DiagramEvent[], cut: number): string 
   return target
     ? `Snap the cut to the ${invariantText(target)}`
     : "This system has no invariant to snap the cut to";
+}
+
+/** Each path event's name at the head of a line: the cooling curve's marks and arrests. */
+export const PATH_EVENT_NAMES: Readonly<Record<PathEventKind, string>> = {
+  eutectic: "Eutectic",
+  monotectic: "Monotectic",
+  peritectic: "Peritectic",
+  syntectic: "Syntectic",
+  eutectoid: "Eutectoid",
+  monotectoid: "Monotectoid",
+  metatectic: "Metatectic",
+  peritectoid: "Peritectoid",
+  maximum: "Maximum",
+  minimum: "Minimum",
+  congruent: "Congruent",
+  critical: "Critical",
+  melting: "Melting",
+  liquidus: "Liquidus",
+  solidus: "Solidus",
+  solvus: "Solvus",
+  binodal: "Binodal",
+};
+
+/** A path event by its name and temperature, "Eutectic, 634 K", "Liquidus, 1043 K". */
+export function pathEventText(e: PathEvent): string {
+  return `${PATH_EVENT_NAMES[e.kind]}, ${formatInvariantT(e.T)}`;
+}
+
+/**
+ * What clicking the logo does in the cooling mode (plan §9 phase 23): the path event it moves the
+ * cooling point down to ("Move the cooling point to the eutectic, 634 K"), or back to the top.
+ */
+export function coolingSnapTitle(cooling: Cooling | null, T: number): string {
+  const target = nextPathEvent(cooling, T);
+  return target
+    ? `Move the cooling point to the ${target.kind}, ${formatInvariantT(target.T)}`
+    : "Move the cooling point back to the top of the window";
 }
 
 /**
@@ -64,16 +106,25 @@ export function createLogo(container: HTMLElement, store: Store): void {
 
   // The tooltip spells out the name above what a click does; screen readers get only the latter,
   // as the button's description (the About overlay spells out the name for them).
-  const sync = () => {
-    const { diagram, cut, mode } = store.state;
-    const target = mode === "dg" ? nextInvariant(diagram.scan.events, cut) : null;
-    const snap = mode === "dg" ? snapTitle(diagram.scan.events, cut) : NO_SNAP_IN_ALPHA;
+  // Selected, so that the cut's moves (each Play frame) touch the button only when the text does.
+  const view = ({ diagram, cut, mode, cool }: Readonly<State>) => ({
+    // The cooling mode always has somewhere to go: the next path event or the top.
+    enabled:
+      mode === "alpha" ? false : mode === "cool" || !!nextInvariant(diagram.scan.events, cut),
+    snap:
+      mode === "dg"
+        ? snapTitle(diagram.scan.events, cut)
+        : mode === "cool"
+          ? coolingSnapTitle(cool.path, cut)
+          : NO_SNAP_IN_ALPHA,
+  });
+  const sync = ({ enabled, snap }: ReturnType<typeof view>) => {
     button.title = `ThermoBRIDGE: ${BRIDGE_MEANING}\n${snap}`;
     button.setAttribute("aria-description", snap);
     // Not `disabled`, which would also dim the logo.
-    if (target) button.removeAttribute("aria-disabled");
+    if (enabled) button.removeAttribute("aria-disabled");
     else button.setAttribute("aria-disabled", "true");
   };
-  sync();
-  store.subscribe(sync);
+  sync(view(store.state));
+  store.select(view, sync, (a, b) => a.enabled === b.enabled && a.snap === b.snap);
 }

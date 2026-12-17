@@ -15,15 +15,14 @@ import {
   type FieldLabel,
   type LabelCandidate,
 } from "../fieldLabels";
-import { MARGIN, measureText, xOf, yOf, type PlotSize } from "../geometry";
+import { MARGIN, measureText, PX_PER_CHAR, xOf, yOf, type PlotSize } from "../geometry";
 import type { Layer } from "../marks";
 import { MAX_DPR, paintRegions, RasterCache, rowHullsOf } from "../regions";
-import { isPreview, type State } from "../state";
+import type { State } from "../state";
+import { isPreview } from "../../physics/diagram";
 
 /** Half the height of a field label's 14 px text, CSS px. */
 const LABEL_HALF_HEIGHT = 7;
-/** A field label's estimated width per character before its text is laid out, CSS px. */
-const LABEL_PX_PER_CHAR = 8;
 
 /** A closed polyline in plot-area px. */
 export type Outline = [number, number][];
@@ -126,7 +125,7 @@ export function createFieldsLayer(
         let w = widths.get(name);
         if (w === undefined) {
           setSvgName(node, name, diagram.naming.compound);
-          w = measureText(node, LABEL_PX_PER_CHAR);
+          w = measureText(node, PX_PER_CHAR.lg);
           widths.set(name, w);
         }
         return w / 2;

@@ -1,228 +1,25 @@
-import { readFile } from "node:fs/promises";
-import AxeBuilder from "@axe-core/playwright";
 import type { Browser, Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { scan } from "../../src/physics/events";
 import { preset } from "../../src/physics/presets";
-import { unzip, type ZipRead } from "../zipReader";
-import { expect, leverToggle, test } from "./fixtures";
+import {
+  figureButton,
+  STILL,
+  BOUND,
+  text,
+  exportTdb,
+  type SizeText,
+  exportFigure,
+  measure,
+  pngSize,
+  pngPhys,
+  svgSize,
+} from "./exportHelpers";
+import { alphaRadio, dgRadio, expect, leverToggle, open, test } from "./fixtures";
 
-// The TDB and figure exports (plan §9 phases 20–21): the row above the Parameters panel, the ZIP
-// each export downloads, the images' contents and sizes, the light theme, the α mode, which
-// exports its system as the Δg^M mode would show it, the vector fields, the fixed plot sizes and
-// the PNG's DPI.
-
-const tdbButton = (page: Page) => page.getByRole("button", { name: "TDB" });
-const figureButton = (page: Page) => page.getByRole("button", { name: "Figure" });
-const alphaRadio = (page: Page) => page.getByRole("radio", { name: "Alpha" });
-
-async function open(page: Page, hash = "") {
-  await page.goto(`./${hash}`);
-  await expect(page.locator(".phase-diagram svg")).toBeVisible();
-}
-
-/** The download that `act` starts: its name and bytes. */
-async function downloaded(page: Page, act: () => Promise<void>) {
-  const [download] = await Promise.all([page.waitForEvent("download"), act()]);
-  return {
-    name: download.suggestedFilename(),
-    bytes: new Uint8Array(await readFile((await download.path())!)),
-  };
-}
-
-/**
- * Screenshots taken with animations held at their start: the cut handle's hint ring pulses for
- * ever, so two screenshots of an unchanged page differ unless both catch it at the same moment.
- */
-const STILL = { animations: "disabled" } as const;
-
-/**
- * The most the whole figure's SVG may hold at (h) and c6 at 720 × 360, characters: the first run
- * (November 2026) gave 115 K and 221 K, the field paths about 3 K of each.
- */
-const BOUND = 300_000;
-
-const text = (entry: ZipRead | undefined) => new TextDecoder().decode(entry!.data);
-const entry = (entries: ZipRead[], name: string) => entries.find((e) => e.name === name);
-
-async function exportTdb(page: Page) {
-  const { name, bytes } = await downloaded(page, () => tdbButton(page).click());
-  return { name, entries: unzip(bytes) };
-}
-
-/** What the Figure menu offers for the plot size and the DPI, as its items read. */
-type SizeText = "360 × 180" | "540 × 270" | "720 × 360";
-type DpiText = "150 DPI" | "300 DPI" | "600 DPI";
-
-/** Exports the figure at all unique cuts for `series`, else the current cut, and at `size` and `dpi` when given. */
-async function exportFigure(
-  page: Page,
-  format: "SVG" | "PNG",
-  series = false,
-  { size, dpi }: { size?: SizeText; dpi?: DpiText } = {},
-) {
-  await figureButton(page).click();
-  await page
-    .getByRole("menuitemradio", { name: series ? / unique cuts?$/ : "Current cut" })
-    .click();
-  if (size) await page.getByRole("menuitemradio", { name: size }).click();
-  if (dpi) await page.getByRole("menuitemradio", { name: dpi }).click();
-  const { name, bytes } = await downloaded(page, () =>
-    page.getByRole("menuitem", { name: format }).click(),
-  );
-  return { name, entries: unzip(bytes) };
-}
-
-/** What Export in the Parameters panel writes. */
-async function exportJson(page: Page) {
-  await page.locator(".parameters summary").click();
-  const { bytes } = await downloaded(page, () =>
-    page.getByRole("button", { name: "Export", exact: true }).click(),
-  );
-  await page.locator(".parameters summary").click();
-  return new TextDecoder().decode(bytes);
-}
-
-/**
- * Facts about an SVG file, measured in the page: each text's box inside the SVG's, the tick
- * numbers' and the band's places, and the count of dotted guide lines.
- */
-async function measure(page: Page, svgText: string) {
-  return page.evaluate((source) => {
-    const doc = new DOMParser().parseFromString(source, "image/svg+xml");
-    const svg = document.importNode(doc.documentElement, true) as unknown as SVGSVGElement;
-    const host = document.createElement("div");
-    host.style.cssText = "position:absolute;left:0;top:0";
-    host.append(svg);
-    document.body.append(host);
-    const box = svg.getBoundingClientRect();
-    const texts = [...svg.querySelectorAll("text")].filter((t) => t.textContent);
-    const outside = texts
-      .filter((t) => {
-        const r = t.getBoundingClientRect();
-        return (
-          r.left < box.left - 0.5 ||
-          r.right > box.right + 0.5 ||
-          r.top < box.top - 0.5 ||
-          r.bottom > box.bottom + 0.5
-        );
-      })
-      .map((t) => t.textContent);
-    const tick = texts.find((t) => t.textContent === "0.5");
-    const band = [...svg.querySelectorAll("rect")].find((r) => r.getAttribute("height") === "4");
-    const guides = [...svg.querySelectorAll("line")].filter((l) =>
-      /stroke-dasharray:\s*0(px)?,?\s+4(px)?/.test(l.getAttribute("style") ?? ""),
-    ).length;
-    // The plot area: the diagram's frame (top and right edges) or the slice panel's (bottom and
-    // right).
-    const frame = [...svg.querySelectorAll("path")]
-      .map((p) =>
-        /^M0,(?:0H([\d.]+)V([\d.]+)|([\d.]+)H([\d.]+)V0)$/.exec(p.getAttribute("d") ?? ""),
-      )
-      .find((m) => m);
-    const result = {
-      plot: frame
-        ? frame[1]
-          ? { width: Number(frame[1]), height: Number(frame[2]) }
-          : { width: Number(frame[4]), height: Number(frame[3]) }
-        : null,
-      width: box.width,
-      height: box.height,
-      outside,
-      tickTop: tick ? tick.getBoundingClientRect().top : null,
-      bandBottom: band ? band.getBoundingClientRect().bottom : null,
-      guides,
-      images: svg.querySelectorAll("image").length,
-      title: svg.querySelector(":scope > title")?.textContent ?? null,
-    };
-    host.remove();
-    return result;
-  }, svgText);
-}
-
-/** A PNG's width and height, from its IHDR chunk. */
-function pngSize(bytes: Uint8Array) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset);
-  expect([...bytes.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
-  return { width: view.getUint32(16), height: view.getUint32(20) };
-}
-
-/** A PNG's pHYs chunks, each as its pixels per unit across and down and its unit. */
-function pngPhys(bytes: Uint8Array) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset);
-  const out: { x: number; y: number; unit: number }[] = [];
-  for (let at = 8; at < bytes.length;) {
-    const length = view.getUint32(at);
-    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
-    if (type === "pHYs") {
-      out.push({ x: view.getUint32(at + 8), y: view.getUint32(at + 12), unit: bytes[at + 16]! });
-    }
-    at += 12 + length;
-  }
-  return out;
-}
-
-/** An SVG file's width and height attributes. */
-function svgSize(source: string) {
-  return {
-    width: Number(/<svg[^>]* width="(\d+)"/.exec(source)![1]),
-    height: Number(/<svg[^>]* height="(\d+)"/.exec(source)![1]),
-  };
-}
-
-test("the row sits above the Parameters panel and works with the panel closed", async ({
-  page,
-}) => {
-  await open(page);
-  const row = page.getByRole("group", { name: "TDB and figure export" });
-  await expect(row).toBeVisible();
-  const rowBox = (await row.boundingBox())!;
-  const panelBox = (await page.locator(".parameters summary").boundingBox())!;
-  expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(panelBox.y);
-  await expect(page.locator("details.parameters")).not.toHaveAttribute("open");
-  // The two buttons share the row's width.
-  const [a, b] = [
-    (await tdbButton(page).boundingBox())!,
-    (await figureButton(page).boundingBox())!,
-  ];
-  expect(Math.abs(a.width - b.width)).toBeLessThan(1);
-  expect(a.height).toBeGreaterThanOrEqual(44);
-  const { name } = await exportTdb(page);
-  expect(name).toBe("Eutectic.zip");
-});
-
-test("TDB saves the database and the JSON file that Export writes, at (h) and c1", async ({
-  page,
-}) => {
-  for (const [hash, base] of [
-    ["", "Eutectic"],
-    ["#c1", "Congruent_compound"],
-  ] as const) {
-    await open(page, hash);
-    const { name, entries } = await exportTdb(page);
-    expect(name).toBe(`${base}.zip`);
-    expect(entries.map((e) => e.name)).toEqual([`${base}.tdb`, `${base}.json`]);
-    expect(entries.every((e) => e.method === 0)).toBe(true);
-    const tdb = text(entry(entries, `${base}.tdb`));
-    expect(tdb).toContain("PARAMETER L(SOLID,A,B;0)");
-    expect(tdb).toMatch(/^\$ Link: http:\/\/localhost:\d+\/#/m);
-    if (hash === "#c1") expect(tdb).toContain("PHASE GAMMA % 2");
-    expect(text(entry(entries, `${base}.json`))).toBe(await exportJson(page));
-  }
-});
-
-test("the JSON file of an export opens again with Import", async ({ page }) => {
-  await open(page, "#c1");
-  const { entries } = await exportTdb(page);
-  const json = entries.find((e) => e.name.endsWith(".json"))!;
-  await open(page);
-  await page.locator(".parameters summary").click();
-  await page.locator('.parameters input[type="file"]').setInputFiles({
-    name: json.name,
-    mimeType: "application/json",
-    buffer: Buffer.from(json.data),
-  });
-  await expect(page.locator(".system-label")).toHaveText("Congruent compound");
-});
+// Export figure (plan §9 phases 20–21): the ZIP of images at the current cut, their contents and
+// sizes, the light theme, the α mode, which exports its system as the Δg^M mode would show it, the
+// vector fields, the fixed plot sizes and the PNG's DPI.
 
 test("Figure saves three SVG images and the JSON file, each standing alone", async ({ page }) => {
   for (const hash of ["", "#c1"]) {
@@ -299,59 +96,6 @@ test("the images follow the Labels button", async ({ page }) => {
   await expect(labels).toHaveAttribute("aria-label", "Labels: none");
   const hidden = await exported();
   for (const name of [...fields, ...points]) expect(hidden).not.toContain(name);
-});
-
-test("a series saves the three images at each distinct cut, high to low, and leaves the page", async ({
-  page,
-}) => {
-  await open(page);
-  await leverToggle(page).click();
-  const cut = await page.locator(".cut-handle").getAttribute("aria-valuenow");
-  const before = await page.locator(".phase-diagram svg").screenshot(STILL);
-  const sliceBefore = await page.locator(".slice-panel svg").screenshot(STILL);
-  const { name, entries } = await exportFigure(page, "SVG", true);
-  expect(name).toBe("Eutectic-series.zip");
-  // (h): the liquid, L + β, both two-phase fields, the eutectic at 634 K, and α + β.
-  const stems = ["01-1350K", "02-1000K", "03-717K", "04-634K", "05-467K"];
-  expect(entries.map((e) => e.name)).toEqual([
-    ...["both", "diagram", "slice"].flatMap((kind) =>
-      stems.map((s) => `Eutectic-${kind}-${s}.svg`),
-    ),
-    "Eutectic.json",
-  ]);
-  // The menu counted the cuts the series saves.
-  await expect(page.locator(".figure-menu .cuts [role=menuitemradio]").first()).toHaveText(
-    `${stems.length} unique cuts`,
-  );
-  // Each cut's images carry the link to that cut, with X₀ since the lever rule is on.
-  const links = entries
-    .filter((e) => e.name.startsWith("Eutectic-diagram-"))
-    .map((e) => /Link: \S+;T,([\d.]+);X,\.5\./.exec(text(e))?.[1]);
-  expect(links.map(Number).map(Math.round)).toEqual([1350, 1000, 717, 634, 467]);
-  // The slice panel differs from cut to cut; the page keeps its own cut.
-  const slices = entries.filter((e) => e.name.startsWith("Eutectic-slice-")).map(text);
-  expect(new Set(slices).size).toBe(stems.length);
-  // Each image is as tall as the plots, however far the clipped curves run past the g axis.
-  for (const kind of ["both", "diagram", "slice"]) {
-    const heights = entries
-      .filter((e) => e.name.startsWith(`Eutectic-${kind}-`))
-      .map((e) => Number(/<svg[^>]* height="(\d+)"/.exec(text(e))![1]));
-    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(30);
-  }
-  await expect(page.locator(".cut-handle")).toHaveAttribute("aria-valuenow", cut!);
-  expect(await page.locator(".phase-diagram svg").screenshot(STILL)).toEqual(before);
-  // With the lever's marker, which the store draws on its own.
-  expect(await page.locator(".slice-panel svg").screenshot(STILL)).toEqual(sliceBefore);
-});
-
-test("in the α mode a series runs through the Δg^M mode's view", async ({ page }) => {
-  await open(page);
-  await alphaRadio(page).check();
-  const { name, entries } = await exportFigure(page, "PNG", true);
-  expect(name).toMatch(/-series\.zip$/);
-  expect(entries.filter((e) => e.name.endsWith(".png"))).toHaveLength(15);
-  await expect(page.locator("#app")).toHaveAttribute("data-mode", "alpha");
-  await expect(page.locator(".slice-panel svg")).toBeHidden();
 });
 
 test("Figure saves PNG images at the DPI chosen, 300 at first, recorded in pHYs", async ({
@@ -447,6 +191,7 @@ test("the fields are vector paths in the diagram's images, with their patterns",
     expect(whole.length, "the whole figure's size").toBeLessThan(BOUND);
   }
 });
+
 test("the images are light when the page is dark, and the page stays dark", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
@@ -484,21 +229,12 @@ test("in the α mode the export shows the system as the Δg^M mode would", async
   await expect(page.locator(".slice-panel svg")).toBeHidden();
 
   // The same files as after leaving the α mode.
-  await page.getByRole("radio", { name: "Delta g M" }).check();
+  await dgRadio(page).check();
   await expect(page.locator("#app")).toHaveAttribute("data-mode", "dg");
   const after = await exportTdb(page);
   expect(after.name).toBe(tdb.name);
   expect(after.entries.map(text)).toEqual(tdb.entries.map(text));
   expect(text(figure.entries.at(-1))).toBe(text(after.entries.at(-1)));
-});
-
-test("both buttons work in the α mode, outside the Parameters panel's lock", async ({ page }) => {
-  await open(page);
-  await alphaRadio(page).check();
-  await expect(tdbButton(page)).toBeEnabled();
-  await expect(figureButton(page)).toBeEnabled();
-  await page.locator(".parameters summary").click();
-  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
 });
 
 test("the Figure menu opens from the keyboard and closes on Escape; axe finds no violations", async ({
@@ -542,24 +278,6 @@ test("the Figure menu opens from the keyboard and closes on Escape; axe finds no
   await figureButton(page).click();
   await page.locator("footer").click({ position: { x: 1, y: 1 } });
   await expect(page.getByRole("menu")).toBeHidden();
-});
-
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-  test("the row fits the width and its buttons are 44 px high", async ({ page }) => {
-    await open(page);
-    const row = page.getByRole("group", { name: "TDB and figure export" });
-    await row.scrollIntoViewIfNeeded();
-    const box = (await row.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
-    for (const b of [tdbButton(page), figureButton(page)]) {
-      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    }
-    const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scroll).toBeLessThanOrEqual(390);
-  });
 });
 
 test("the plot size and the DPI are each one choice, kept while the page is open", async ({
@@ -606,19 +324,6 @@ test("each image's plot area is the size chosen, with its labels inside the view
       expect(m.plot, entry.name).toEqual({ width, height });
       expect(m.outside, `${entry.name} at ${size}`).toEqual([]);
     }
-  }
-});
-
-test("a series exports every cut at the size chosen", async ({ page }) => {
-  await open(page);
-  const { entries } = await exportFigure(page, "SVG", true, { size: "540 × 270" });
-  const images = entries.filter((e) => e.name.endsWith(".svg"));
-  expect(images).toHaveLength(15);
-  for (const entry of images) {
-    expect((await measure(page, text(entry))).plot, entry.name).toEqual({
-      width: 540,
-      height: 270,
-    });
   }
 });
 

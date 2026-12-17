@@ -10,8 +10,13 @@ import type { Params } from "../src/physics/gibbs";
 import { compoundPreset, preset } from "../src/physics/presets";
 import { validate } from "../src/physics/validity";
 import { autoWindow } from "../src/physics/autoWindow";
+import { constituentsAt, ledger } from "../src/physics/constituents";
+import { coolingCurve, temperatureAt } from "../src/physics/enthalpy";
+import { coolingPath } from "../src/physics/path";
+import { cellsOf } from "../src/ui/micro/geometry";
+import { layoutMicro } from "../src/ui/micro/layout";
 import { MAX_DPR, rowHulls } from "../src/ui/regions";
-import { computeDiagram } from "../src/ui/state";
+import { computeDiagram } from "../src/physics/diagram";
 import { prepareSystem } from "../src/ui/systemFields";
 import { AlphaCache, computeAlpha } from "../src/ui/alphaCache";
 import {
@@ -236,5 +241,58 @@ test("row hulls at the export heights' row counts", async ({ bench }) => {
         rowHulls(c6.params, c6.window, height * MAX_DPR);
       }),
     ]),
+  );
+});
+
+// The cooling mode (plan §9 phase 22): a path for a new X₀ in under 5 ms median, since every move of
+// the X₀ handle recomputes it, and the ledger and cooling curve that the store derives with it.
+test("the cooling path for a new X₀", async ({ bench }) => {
+  const systems = [
+    ["(h)", preset("h")],
+    ["c6", compoundPreset("c6")],
+    ["k", preset("k")],
+  ] as const;
+  const diagrams = systems.map(([name, s]) => {
+    const d = computeDiagram(s.params, s.window);
+    return [name, s.params, d] as const;
+  });
+  // Each run a new X₀, on a 0.005 grid.
+  let k = 0;
+  const nextX0 = () => (k++ % 201) * 0.005;
+  await bench.compare(
+    ...diagrams.flatMap(([name, params, d]) => [
+      bench(`${name}: path`, () => {
+        coolingPath(params, d, nextX0());
+      }),
+      bench(`${name}: path, ledger and cooling curve`, () => {
+        const path = coolingPath(params, d, nextX0());
+        ledger(path);
+        coolingCurve(params, path);
+      }),
+    ]),
+  );
+});
+
+// The microstructure (plan §13.2 CR5, B18): `layoutMicro` at each frame of one Play run of (h),
+// 600 frames at 60 per second over the path's 10 s, at X₀ = 0.1 (β precipitates in α) and 0.3
+// (primary α in the eutectic), on a square of 283 px, the wide layout's at 1248 px.
+test("the microstructure over one Play run of (h)", async ({ bench }) => {
+  const { params, window } = preset("h");
+  const d = computeDiagram(params, window);
+  const runs = [0.1, 0.3].map((X0) => {
+    const path = coolingPath(params, d, X0);
+    const l = ledger(path);
+    const curve = coolingCurve(params, path);
+    const frames = Array.from({ length: 600 }, (_, k) =>
+      constituentsAt(l, temperatureAt(curve, (k / 599) * curve.duration)),
+    );
+    return { X0, l, frames, cells: cellsOf(X0) };
+  });
+  await bench.compare(
+    ...runs.map(({ X0, l, frames, cells }) =>
+      bench(`X₀ = ${X0}: 600 frames`, () => {
+        for (const at of frames) layoutMicro(l, at, X0, 283, cells);
+      }),
+    ),
   );
 });

@@ -122,8 +122,8 @@ export function markerLegend(): string {
 
 /**
  * The overlay's body: 1 Gibbs energies, 2 Common tangents and the diagram, 3 An intermediate
- * compound, 4 The slice panel, 5 The α mode, 6 Presets, 7 Limits, 8 Numerics, and a note on how
- * it was made.
+ * compound, 4 The slice panel, 5 The α mode, 6 The cooling mode, 7 Exporting, 8 Presets,
+ * 9 Limits, 10 Numerics, and a note on how it was made.
  */
 export function modelDetailsHtml(): string {
   return `
@@ -266,6 +266,59 @@ export function modelDetailsHtml(): string {
   points' names; the full diagram replaces it once the knob rests.</p>
 </section>
 <section>
+  <h3>The cooling mode</h3>
+  <p>The cooling mode follows one overall composition ${tex`X_0`} from the top of the window
+  down, in equilibrium: at each ${tex`T`} the phases are those of the diagram's field that holds
+  ${tex`X_0`}, in the shares of the lever rule. Since ${tex`\Delta c_p = 0`}, each phase's
+  enthalpy ${tex`h = g - T\,\partial g / \partial T`} does not depend on ${tex`T`}, and ideal
+  mixing carries none:</p>
+  ${display`h_\mathrm{l} = \alpha_\mathrm{l} X(1 - X), \qquad h_\mathrm{s} = -(1 - X)\,\Delta h_\mathrm{A} - X\,\Delta h_\mathrm{B} + \alpha_\mathrm{s} X(1 - X)`}
+  <p>with ${tex`\Delta h_i = T_{\mathrm{m},i}\,\Delta s_i`}. A line compound's is the pure
+  solids' line at ${tex`X_\mathrm{c}`} plus ${tex`\Delta h_\mathrm{f}`}; a compound with a
+  range has
+  ${tex`h_\gamma = -(1 - X)(\Delta h_\mathrm{A} - a_h) - X(\Delta h_\mathrm{B} - b_h) + \alpha_\gamma X(1 - X)`},
+  with ${tex`a_h = \Delta h_\mathrm{f} - \alpha_\gamma X_\mathrm{c}^2`} and
+  ${tex`b_h = \Delta h_\mathrm{f} - \alpha_\gamma (1 - X_\mathrm{c})^2`}. The enthalpy of the
+  alloy is then</p>
+  ${display`H(T) = \sum_\varphi f_\varphi\, h_\varphi(X_\varphi) + C_p\,(T - T_\mathrm{top}), \qquad C_p = 3R \approx 24.9\ \mathrm{J/(mol\,K)}`}
+  <p>one ${tex`C_p`} for every phase (Dulong–Petit), since a different one for the liquid would
+  contradict the Gibbs energies. Heat leaves at a constant rate ${tex`\dot Q`}, so the time to
+  reach ${tex`T`} is ${tex`t = (H(T_\mathrm{top}) - H(T)) / \dot Q`}: the cooling curve is a
+  straight line of slope ${tex`-\dot Q / C_p`} in every one-phase field, flatter through a
+  two-phase field, where the phases' shares and compositions change and give off heat, and flat
+  at each isothermal reaction (an invariant, or the melting, congruent or compound point that
+  ${tex`X_0`} sits on) for ${tex`L / \dot Q`}, its latent heat over the rate: a thermal arrest.
+  There is no undercooling, so each arrest is flat from its first moment; time has no unit.
+  Play moves the point at the curve's own time, the whole path in about 10 s.</p>
+  <p>The microstructure beside the curve is a schematic, not a simulation. A ledger of
+  constituents (primary grains, a eutectic or eutectoid colony, a peritectic shell or a rim,
+  precipitates, droplets, liquid pockets) is kept along the path: at every ${tex`T`} each
+  phase's total over them is its lever share, and fixed rules decide where it sits. The square
+  is a Voronoi tiling of 12 grains seeded by ${tex`X_0`}, so moving ${tex`T`} never reshuffles
+  them; each constituent's area is its mole fraction. It assumes:</p>
+  <ol class="assumptions">
+    <li>Equal molar volumes, so that an area fraction is a mole fraction.</li>
+    <li>An isothermal sample (no gradients), from which heat leaves uniformly.</li>
+    <li>Enthalpies from the same model as ${tex`g`}: the heat given off in a two-phase field
+      comes from the mixing enthalpies (${tex`\alpha_\mathrm{l}`}, ${tex`\alpha_\mathrm{s}`},
+      ${tex`\alpha_\gamma`}) and, against a compound, from ${tex`\Delta h_\mathrm{f}`}.</li>
+    <li>${tex`H`}'s zero is arbitrary; only differences show, and ${tex`t`} is in arbitrary
+      units.</li>
+    <li>The path starts at the top of the window, whatever is stable there: liquid for most
+      presets, but not in a window cut below the liquidus.</li>
+    <li>The shapes (the number and size of the grains, the 4 px lamellar spacing, where
+      precipitates sit) are conventions: the model has no kinetics.</li>
+    <li>Each isothermal reaction runs to completion at its ${tex`T`}, its extent from the fields
+      above and below it.</li>
+    <li>A line compound's ${tex`h`} is the pure solids' line plus
+      ${tex`\Delta h_\mathrm{f}`}, and its share comes from the lever rule like any other
+      phase's.</li>
+    <li>Where each phase sits follows fixed rules; only each phase's total is physics. A phase
+      that shrinks leaves each constituent in proportion to its share, as local mass balance
+      gives.</li>
+  </ol>
+</section>
+<section>
   <h3>Exporting</h3>
   <p><i>Export TDB</i> saves the system as a CALPHAD database in J/mol: the pure liquids are the
   reference, the pure solids lie at ${tex`G = -\Delta h_i + \Delta s_i T`} with
@@ -290,7 +343,11 @@ export function modelDetailsHtml(): string {
   of each band of temperatures between the melting, critical and congruent points and the
   invariants, over which the phases along the cut stay the same, and one at each invariant and
   congruent point other than a pure component's melting point. In the α mode both export the system
-  as the Δg<sup>M</sup> mode would show it.</p>
+  as the Δg<sup>M</sup> mode would show it. In the cooling mode <i>Export figure(s)</i> saves the
+  diagram, the cooling curve (as tall and half as wide) and the microstructure (a square as
+  tall) side by side, and each on its own, with the cooling link; its unique cuts lie 1 K below
+  each event on the cooling path, so that a reaction's products show, and at the bottom of the
+  window.</p>
 </section>
 <section>
   <h3>Presets</h3>

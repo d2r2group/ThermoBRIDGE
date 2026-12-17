@@ -3,7 +3,7 @@
 // the diagram's guides and the spinodals' visibility all read them, so they live apart from any
 // one of those.
 
-import { INVARIANT_KINDS, MATCH_X, type DiagramEvent } from "./events";
+import { isInvariant, MATCH_X, type DiagramEvent } from "./events";
 import { phaseG, phases as phasesOf, type Params } from "./gibbs";
 import { HullError, sliceHull, type Field, type Hull, type TieEnd } from "./hull";
 
@@ -37,10 +37,7 @@ export function fieldsAt(params: Params, T: number, events: readonly DiagramEven
 
 /** The invariant within AT_INVARIANT of T, whose three-phase tangent a cut there draws, or null. */
 export function invariantAt(events: readonly DiagramEvent[], T: number): DiagramEvent | null {
-  return (
-    events.find((e) => INVARIANT_KINDS.includes(e.kind) && Math.abs(e.T - T) <= AT_INVARIANT) ??
-    null
-  );
+  return events.find((e) => isInvariant(e) && Math.abs(e.T - T) <= AT_INVARIANT) ?? null;
 }
 
 /** `fields` with the tie lines across the invariant's span replaced by its own two. */

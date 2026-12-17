@@ -14,7 +14,8 @@
 // With the lever rule on, a dotted line at X₀ down to the mixture's g on the envelope, with a
 // marker there.
 
-import { area, axisLeft, axisTop, line, scaleLinear, select, type Selection } from "d3";
+import { MODE_INFO } from "./modes";
+import { area, axisTop, line, scaleLinear, select } from "d3";
 import { invariantAt } from "../physics/cut";
 import { nameField } from "../physics/fields";
 import { COMPOUND } from "../physics/gibbs";
@@ -39,40 +40,34 @@ import { spinodalPointsAt } from "../physics/spinodal";
 import { AXIS_LABELS, setAxisLabel } from "./axisLabels";
 import { placeBandLabels, type BandLabel } from "./bandLabels";
 import { setSvgName } from "./compoundText";
-import {
-  INVARIANT_FAMILIES,
-  invariantTouches,
-  joinEventMarkers,
-  markerStyle,
-} from "./diagram/eventMarkers";
+import { invariantTouches, joinEventMarkers, markerStyle } from "./diagram/eventMarkers";
 import { formatTemperature } from "./format";
 import {
   fixedOffset,
   frameBottomRight,
   MARKER_R,
   measureText,
+  PX_PER_CHAR,
   SLICE_MARGIN,
-  TICK_SPACING,
   xOf,
   xTicks,
   type PlotSize,
 } from "./geometry";
 import { leverOf } from "./leverText";
+import { appendCheckerPatterns, appendHatchPatterns } from "./patterns";
 import { joinGuides, joinMarkers } from "./marks";
-import { attachPanel, fitSvg, placeYLabel } from "./panel";
-import {
-  CHECKER_CELL,
-  DIAMOND_KINDS,
-  fieldKind,
-  KIND_COLOURS,
-  TWO_PHASE_KINDS,
-  type RegionKind,
-} from "./regions";
+import { drawYAxis, placeYLabel } from "./axes";
+import { attachPanel, fitSvg } from "./panel";
+import { fieldKind, TWO_PHASE_KINDS, type RegionKind } from "./regions";
 import { RESIZE_MS, throttle } from "./schedule";
 import type { PlotHandle } from "./diagram/phaseDiagram";
-import { labelsWait, type State, type Store } from "./state";
+import { changed, labelsWait, type State, type Store } from "./state";
+import { uniqueId } from "./dom";
 
 const MARGIN = SLICE_MARGIN;
+
+/** Radius of the open circles: the spinodal points and a metastable line compound's end, px. */
+const OPEN_MARKER_R = 3;
 
 /** Height of the band of the one-phase fields along the panel's bottom edge, CSS px. */
 const BAND_PX = 4;
@@ -101,76 +96,8 @@ interface BandRun {
  */
 const MIN_CLEARANCE = { px: 36, share: 0.4 } as const;
 
-/** The names' baseline above the band, px, and their width per character before layout. */
+/** The names' baseline above the band, px. */
 const LABEL_LIFT = 3;
-const LABEL_PX_PER_CHAR = 7;
-
-/**
- * Appends to `defs` one checkerboard pattern per two-phase kind, ids `${prefix}-${kind}`, matching
- * the diagram's bitmap (regions.ts `paintRegions`, `checkerColour`): cells of CHECKER_CELL px in
- * the kind's two colours from the plot area's origin, turned 45° for a diamond kind. The colours
- * are opaque here; the shade carries the region opacity. The figure export's field paths use them
- * too (plan §9 phase 21).
- */
-export function appendCheckerPatterns(
-  defs: Selection<SVGDefsElement, unknown, null, undefined>,
-  prefix: string,
-): void {
-  const tile = 2 * CHECKER_CELL; // one whole repeat of the cells
-  // The second colour's cells: those whose column and row indices differ in parity.
-  const cells =
-    `M${CHECKER_CELL},0h${CHECKER_CELL}v${CHECKER_CELL}h${-CHECKER_CELL}Z` +
-    `M0,${CHECKER_CELL}h${CHECKER_CELL}v${CHECKER_CELL}h${-CHECKER_CELL}Z`;
-  for (const kind of TWO_PHASE_KINDS) {
-    const [a, b] = KIND_COLOURS[kind];
-    const pattern = defs
-      .append("pattern")
-      .attr("id", `${prefix}-${kind}`)
-      .attr("class", "checker")
-      .attr("data-kind", kind)
-      .attr("patternUnits", "userSpaceOnUse")
-      .attr("patternTransform", DIAMOND_KINDS.includes(kind) ? "rotate(45)" : null)
-      .attr("width", tile)
-      .attr("height", tile);
-    pattern.append("rect").attr("width", tile).attr("height", tile).style("fill", `var(${a})`);
-    pattern.append("path").attr("d", cells).style("fill", `var(${b})`);
-  }
-}
-
-/** The hatch's period and its stripes' width, CSS px. */
-const HATCH = { period: 8, stripe: 3 } as const;
-
-/**
- * Appends to `defs` one hatch per invariant prefix, ids `${prefix}-${family}`: stripes at 45° in
- * the family's marker colour on the background, the fill under a tangent that touches three
- * phases (no other field is striped).
- */
-function appendHatchPatterns(
-  defs: Selection<SVGDefsElement, unknown, null, undefined>,
-  prefix: string,
-): void {
-  for (const family of INVARIANT_FAMILIES) {
-    const pattern = defs
-      .append("pattern")
-      .attr("id", `${prefix}-${family}`)
-      .attr("class", "hatch")
-      .attr("data-family", family)
-      .attr("patternUnits", "userSpaceOnUse")
-      .attr("patternTransform", "rotate(45)")
-      .attr("width", HATCH.period)
-      .attr("height", HATCH.period);
-    pattern
-      .append("rect")
-      .attr("width", HATCH.period)
-      .attr("height", HATCH.period)
-      .style("fill", "var(--bg)");
-    pattern
-      .append("rect")
-      .attr("width", HATCH.stripe)
-      .attr("height", HATCH.period)
-      .style("fill", `var(--invariant-${family})`);
-  }
-}
 
 /**
  * The slice panel's handle for a figure export (plan §9 phase 20); `drawn` is the state it last
@@ -180,23 +107,17 @@ export interface SliceHandle extends PlotHandle {
   drawn(): Readonly<State>;
 }
 
-/**
- * Slice panels built so far: each one's ids carry its number, unique in the page and the same on
- * every device, so that a figure export's SVG text is too (plan §9 phase 21).
- */
-let panelCount = 0;
-
 /** Builds the slice panel inside `container` and keeps it in sync with `store`. */
 export function createSlicePanel(container: HTMLElement, store: Store): SliceHandle {
-  const root = select(container).classed("slice-panel", true);
+  const root = select(container).classed("plot slice-panel", true);
   const svg = root.append("svg").attr("role", "img");
-  const uid = String(++panelCount);
+  const [clipId, checkerId, hatchId] = ["slice-clip", "checker", "hatch"].map(uniqueId);
   const defs = svg.append("defs");
-  const clipRect = defs.append("clipPath").attr("id", `slice-clip-${uid}`).append("rect");
-  appendCheckerPatterns(defs, `checker-${uid}`);
-  appendHatchPatterns(defs, `hatch-${uid}`);
+  const clipRect = defs.append("clipPath").attr("id", clipId!).append("rect");
+  appendCheckerPatterns(defs, checkerId!);
+  appendHatchPatterns(defs, hatchId!);
   const plot = svg.append("g").attr("transform", `translate(${MARGIN.left},${MARGIN.top})`);
-  const clipped = plot.append("g").attr("clip-path", `url(#slice-clip-${uid})`);
+  const clipped = plot.append("g").attr("clip-path", `url(#${clipId})`);
   const shading = clipped.append("g").attr("class", "shading");
   // A stable line compound's field, a point: a strip as wide as its band run from it down.
   const compoundShade = clipped.append("g").attr("class", "shading compound-shading");
@@ -219,7 +140,7 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
   const compoundLine = plot
     .append("g")
     .attr("class", "compound-line-layer")
-    .attr("clip-path", `url(#slice-clip-${uid})`);
+    .attr("clip-path", `url(#${clipId})`);
   // Each one-phase field's name over its run of the band, while the Labels button shows them.
   const bandLabels = plot.append("g").attr("class", "band-labels");
   const markers = plot.append("g").attr("class", "markers");
@@ -265,11 +186,11 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
     const { compound } = state.diagram.naming;
     let placed: BandLabel[] = [];
     if (state.showFieldLabels && !labelsWait(state) && runs.length > 0) {
-      const probe = bandLabels.append("text").attr("class", "band-label");
+      const probe = bandLabels.append("text").attr("class", "band-label halo-text");
       const node = probe.node() as SVGTextElement;
       const measured = runs.map((r) => {
         setSvgName(node, r.name, compound);
-        return { ...r, width: measureText(node, LABEL_PX_PER_CHAR) };
+        return { ...r, width: measureText(node, PX_PER_CHAR.sm) };
       });
       probe.remove();
       placed = placeBandLabels(measured, size.width);
@@ -278,7 +199,7 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
       .selectAll<SVGTextElement, BandLabel>("text")
       .data(placed)
       .join("text")
-      .attr("class", "band-label")
+      .attr("class", "band-label halo-text")
       .attr("data-phase", (d) => d.phase)
       .attr("x", (d) => d.x)
       .attr("y", size.height - BAND_PX - LABEL_LIFT)
@@ -300,12 +221,9 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
       domain = clearBelow(domain, s.min, share);
     }
     y = scaleLinear().domain(domain).range([size.height, 0]);
-    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`).call(
-      fixedOffset(axisLeft(y), exporting)
-        .ticks(Math.max(2, Math.floor(size.height / TICK_SPACING)))
-        .tickSizeOuter(0),
-    );
-    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN);
+    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`);
+    drawYAxis(yAxis.node()!, y, size.height, { exporting, labels: "d3", minTicks: 2 });
+    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN, "plots");
     const px = (p: SlicePoint) => xOf(p.X, size);
     const py = (p: SlicePoint) => y(p.g);
     const path = line<SlicePoint>(px, py);
@@ -331,9 +249,9 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
       .attr("data-kind", (d) => fieldKind(d.field))
       .attr("data-invariant", (d) => (hatched(d) ? family : null))
       .attr("fill", (d) => {
-        if (hatched(d)) return `url(#hatch-${uid}-${family})`;
+        if (hatched(d)) return `url(#${hatchId}-${family})`;
         const kind = fieldKind(d.field);
-        return TWO_PHASE_KINDS.includes(kind) ? `url(#checker-${uid}-${kind})` : null;
+        return TWO_PHASE_KINDS.includes(kind) ? `url(#${checkerId}-${kind})` : null;
       })
       .attr("d", (d) => fill(d.points));
     // A stable line compound's field is a point, so its run is widened about it.
@@ -429,7 +347,7 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
       .join("circle")
       .attr("class", "spinodal-point metastable")
       .attr("data-phase", (d) => d.phase)
-      .attr("r", 3)
+      .attr("r", OPEN_MARKER_R)
       .attr("cx", px)
       .attr("cy", py);
 
@@ -469,7 +387,7 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
       .data(point && !point.stable ? [point] : [])
       .join("circle")
       .attr("class", "compound-end metastable")
-      .attr("r", 3)
+      .attr("r", OPEN_MARKER_R)
       .attr("cx", px)
       .attr("cy", py);
 
@@ -492,21 +410,14 @@ export function createSlicePanel(container: HTMLElement, store: Store): SliceHan
     drawSlice(state);
   };
 
-  // The α mode hides the panel (styles/plots.css) and leaves it undrawn while it moves through the
-  // systems; leaving it changes the system, which draws it again.
-  store.subscribe((state, prev) => {
-    if (size.width === 0 || state.mode === "alpha") return;
-    if (
-      state.atCut !== prev.atCut ||
-      state.metastableAtCut !== prev.metastableAtCut ||
-      state.params !== prev.params ||
-      state.showFieldLabels !== prev.showFieldLabels ||
-      labelsWait(state) !== labelsWait(prev)
-    ) {
-      drawSlice(state);
-    } else if (state.X0 !== prev.X0 || state.showLever !== prev.showLever) {
-      drawLever(state);
-    }
+  // The α and cooling modes hide the panel (styles/layout.css) and leave it undrawn while they
+  // move; switching back to the Δg^M mode draws it again.
+  // `labelsWait` reads the diagram and alpha.moving.
+  const SLICE: (keyof State)[] = ["mode", "atCut", "metastableAtCut", "params", "showFieldLabels"];
+  store.watch([...SLICE, "diagram", "alpha.moving", "X0", "showLever"], (state, prev) => {
+    if (size.width === 0 || !MODE_INFO[state.mode].hasSlice) return;
+    if (changed(state, prev, SLICE) || labelsWait(state) !== labelsWait(prev)) drawSlice(state);
+    else if (changed(state, prev, ["X0", "showLever"])) drawLever(state);
   });
 
   // At the diagram's pace while the window is being resized, so that the guides stay in line.

@@ -26,7 +26,8 @@ import {
 import { invariantsReadout } from "../src/ui/controls";
 import { NAME_MAX } from "../src/ui/systemFile";
 import { matchPreset } from "../src/ui/systemFields";
-import { computeDiagram, DEFAULT_COMPONENTS, Store } from "../src/ui/state";
+import { Store } from "../src/ui/state";
+import { computeDiagram, DEFAULT_COMPONENTS } from "../src/physics/diagram";
 
 const params = (over: object) => ({ ...preset("h").params, ...over });
 /** (h)'s position, without a compound. */
@@ -288,7 +289,7 @@ describe("Store.setMode", () => {
         store.setSystem(alphaSystem({ alphaS: 15, alphaL: 10, TmB: 1200, compound: null }));
       store.setAlphaMoving(true);
       store.setMode("dg");
-      expect(store.state.alphaMoving).toBe(false);
+      expect(store.state.alpha.moving).toBe(false);
     }
   });
 
@@ -321,7 +322,7 @@ describe("Store.setMode", () => {
     expect(matchPreset(s.params, s.window, s.components)).toBeNull();
   });
 
-  it("gives with dgState what leaving would give, without leaving (plan §9 phase 20)", () => {
+  it('gives with viewState("dg") what leaving would give, without leaving (plan §9 phase 20)', () => {
     const cases: [string, (store: Store) => void][] = [
       ["nothing moved", () => {}],
       [
@@ -339,13 +340,13 @@ describe("Store.setMode", () => {
       const store = new Store(preset("c"));
       store.setShowLever(true);
       store.setX0(0.3);
-      expect(store.dgState()).toBe(store.state);
+      expect(store.viewState("dg")).toBe(store.state);
       store.setMode("alpha");
       move(store);
       const before = store.state;
       const seen: unknown[] = [];
       store.subscribe((state) => seen.push(state));
-      const view = store.dgState();
+      const view = store.viewState("dg");
       expect(store.state).toBe(before);
       expect(seen).toEqual([]);
       store.setMode("dg");
@@ -394,13 +395,13 @@ describe("Store.setMode", () => {
 
   it("unticks Stay on the axes each time the α mode opens", () => {
     const store = new Store(preset("h"));
-    expect(store.state.alphaLock).toBe(false);
+    expect(store.state.alpha.lock).toBe(false);
     store.setMode("alpha");
     store.setAlphaLock(true);
-    expect(store.state.alphaLock).toBe(true);
+    expect(store.state.alpha.lock).toBe(true);
     store.setMode("dg");
     store.setMode("alpha");
-    expect(store.state.alphaLock).toBe(false);
+    expect(store.state.alpha.lock).toBe(false);
   });
 
   it("neither snaps the cut nor shows the lever rule in the α mode", () => {

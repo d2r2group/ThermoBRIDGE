@@ -5,7 +5,7 @@
 
 import { select } from "d3";
 import type { DiagramEvent } from "../../physics/events";
-import { measureText, xOf, yOf, type PlotSize } from "../geometry";
+import { measureText, PX_PER_CHAR, xOf, yOf, type PlotSize } from "../geometry";
 import type { Layer } from "../marks";
 import type { Box as CornerBox } from "../fieldLabels";
 import type { State } from "../state";
@@ -13,8 +13,6 @@ import { placeInvariantT, type Box } from "../textLayout";
 import { markedPointsOf, markerPoint, markerTitle } from "./eventMarkers";
 import type { Outline } from "./fieldsLayer";
 
-/** A name's estimated width per character before layout, CSS px (11 px text). */
-const PX_PER_CHAR = 6;
 /** How far a name keeps from its marker's point, CSS px: past the largest marker and its halo. */
 const MARKER_INSET = 10;
 
@@ -64,12 +62,12 @@ export function drawPointLabels(
     .selectAll<SVGTextElement, DiagramEvent>("text")
     .data(events)
     .join("text")
-    .attr("class", "point-label")
+    .attr("class", "point-label halo-text")
     .attr("data-kind", (e) => e.kind)
     .text(pointLabel)
     .each(function (e) {
       const [x, y] = at(e);
-      const width = measureText(this, PX_PER_CHAR);
+      const width = measureText(this, PX_PER_CHAR.xs);
       const spot = placeInvariantT(x, y, width, size, lines, MARKER_INSET);
       select(this).attr("x", spot.x).attr("y", spot.y).attr("text-anchor", spot.anchor);
       // Later names keep clear of this one.

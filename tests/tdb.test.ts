@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { R, type Params } from "../src/physics/gibbs";
 import { PANELS, PRESETS } from "../src/physics/presets";
-import { DEFAULT_COMPONENTS, type Components } from "../src/ui/state";
+import { DEFAULT_COMPONENTS, type Components } from "../src/physics/diagram";
 import type { SystemSpec } from "../src/ui/systemFile";
 import { elementNames, toTdb } from "../src/ui/tdb";
 

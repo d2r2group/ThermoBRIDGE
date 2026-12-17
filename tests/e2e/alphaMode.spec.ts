@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import {
+  alphaRadio,
   applyButton,
+  dgRadio,
   diagram,
   expect,
   field,
@@ -16,8 +18,6 @@ import {
 // The α mode's page (plan §9 phase 16): the toggle, what it greys out and hides, the diagram's X
 // axis, the Parameters panel and the readout. The pad itself is phase 17's.
 
-const dgRadio = (page: Page) => page.getByRole("radio", { name: "Delta g M" });
-const alphaRadio = (page: Page) => page.getByRole("radio", { name: "Alpha" });
 /** The tick numbers under the diagram's X axis. */
 const xTickTexts = (page: Page) =>
   diagram(page)
@@ -188,7 +188,7 @@ test("the header keeps the menu at least 9rem wide at the compaction widths in t
   page,
 }) => {
   await alphaRadio(page).check();
-  for (const width of [944, 943, 713, 712, 375]) {
+  for (const width of [988, 987, 757, 756, 375]) {
     await setWidth(page, width + 32);
     const menuBox = (await page.locator(".system-menu").boundingBox())!;
     expect(menuBox.width, `${width}`).toBeGreaterThanOrEqual(143);

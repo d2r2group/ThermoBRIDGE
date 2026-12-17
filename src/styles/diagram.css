@@ -1,0 +1,304 @@
+/* The phase diagram (plan §4 items 1 and 7): its bitmap and lines, the markers' and fields'
+   names, the cut with its handle, the bold values and the lever rule. */
+
+/* Phase diagram: the region bitmap sits under the SVG, in the plot area. */
+.phase-diagram {
+  position: relative;
+}
+
+.phase-diagram canvas.regions {
+  position: absolute;
+}
+
+.phase-diagram svg {
+  position: relative;
+  display: block;
+  overflow: visible;
+  /* Dragging the cut must not scroll the page (plan §4.2). */
+  touch-action: none;
+  user-select: none;
+}
+
+/* The component names under the two ends of the X axis (plan §4 item 1). */
+.phase-diagram .component-name {
+  fill: var(--fg);
+  font-size: var(--plot-font-md);
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.phase-diagram .boundary,
+.phase-diagram .invariant {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.phase-diagram .boundary.stable,
+.phase-diagram .invariant.stable {
+  stroke: var(--boundary);
+  stroke-width: 2;
+}
+
+.phase-diagram .boundary.metastable {
+  stroke: var(--boundary-metastable);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+/* The spinodals, dotted, below the liquidus only (plan §4 item 1). */
+.phase-diagram .spinodal {
+  fill: none;
+  stroke: var(--boundary-metastable);
+  stroke-width: 1.5;
+  stroke-dasharray: 0 3.5;
+  stroke-linecap: round;
+}
+
+/* Each marked point's name and temperature ("Eutectic, 634 K"), small and muted, beside its
+   marker, while the Labels button's bottom half is on. */
+.phase-diagram .point-label {
+  /* On a halo (.halo-text), legible over the dashed and dotted lines. */
+  fill: var(--muted);
+  font-size: var(--plot-font-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Field names at the middle of their fields: one-phase fields in the curve colours, two-phase
+   fields in --fg (plan §4 item 1). */
+.phase-diagram .field-label {
+  fill: var(--fg);
+  font-size: var(--plot-font-lg);
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.phase-diagram .field-label[data-phase="L"] {
+  fill: var(--curve-liquid);
+}
+
+.phase-diagram .field-label[data-phase="S"] {
+  fill: var(--curve-solid);
+}
+
+.phase-diagram .field-label[data-phase="C"] {
+  fill: var(--curve-compound);
+}
+
+/* A line compound's name beside its line, on a patch of the background as the bold values are. */
+.phase-diagram .compound-label rect {
+  fill: var(--bg);
+}
+
+.phase-diagram .cut-line {
+  stroke: var(--cut);
+  stroke-width: 1.5;
+  transition: stroke-width 120ms;
+}
+
+/* Dragging the cut, or hovering anywhere on it, thickens the line and grows the knob, as in
+   pTerrain. */
+.phase-diagram .cut-dragging .cut-line {
+  stroke-width: 2.5;
+}
+
+.phase-diagram .cut-hit {
+  stroke: transparent;
+  cursor: ns-resize;
+}
+
+.phase-diagram .cut-handle {
+  cursor: ns-resize;
+  outline: none;
+}
+
+.phase-diagram .cut-handle-target {
+  fill: transparent;
+}
+
+.phase-diagram .cut-handle-face {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 120ms,
+    filter 120ms;
+}
+
+/* Only where hover is real: a tap would leave it on. The handle is in a layer of its own over the
+   markers, so hovering either the line or the handle lights up both. */
+@media (hover: hover) {
+  .phase-diagram svg:has(.cut:hover, .cut-handle:hover) .cut-line {
+    stroke-width: 2.5;
+  }
+
+  .phase-diagram svg:has(.cut:hover, .cut-handle:hover) .cut-handle-face {
+    transform: scale(1.18);
+  }
+}
+
+/* Hidden while the lever's knob overlaps it, unless it has focus (a drag gives it focus too), and
+   then out of the pointer's way: the cut's hit band still drags the cut there. */
+.phase-diagram .cut-handle-layer.covered .cut-handle:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.phase-diagram .cut-dragging .cut-handle-face {
+  transform: scale(1.18);
+  filter: drop-shadow(0 1px 3px var(--drag-shadow));
+}
+
+.phase-diagram svg.cut-dragging,
+.phase-diagram svg.cut-dragging * {
+  cursor: grabbing;
+}
+
+.phase-diagram .cut-handle-knob {
+  fill: var(--cut);
+}
+
+.phase-diagram .cut-handle-grip {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The handle's ring when it is clicked, dragged or tabbed to, in the focus colour. On :focus
+   rather than :focus-visible, so it comes back after a click elsewhere has taken focus away. */
+.phase-diagram .cut-handle:focus .cut-handle-knob {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+
+/* A ring that pings out of the knob until the handle first gets focus, on each page load. */
+.phase-diagram .cut-handle-ping {
+  display: none;
+  fill: none;
+  stroke: var(--cut);
+  stroke-width: 2;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .phase-diagram .cut-handle-ping {
+    display: inline;
+    animation: cut-ping 2.4s ease-out 1s infinite both;
+  }
+}
+
+@keyframes cut-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  60%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+/* Stable X_B values in bold in the X tick-label row, on a patch of the background that hides
+   the guide line beneath, and a tick mark at the true x (plan §4 item 1). */
+.phase-diagram .bold-value text {
+  font-size: var(--plot-font-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  fill: var(--fg);
+}
+
+.phase-diagram .bold-value rect {
+  fill: var(--bg);
+}
+
+.phase-diagram .bold-tick {
+  stroke: var(--fg);
+  stroke-width: 1.5;
+}
+
+/* The lever rule (plan §4 item 7): the bold tie line through X₀, its arms' shares, and a filled
+   knob on the cut, smaller than the cut's and without its grip. */
+.phase-diagram .lever-tie {
+  stroke: var(--fg);
+  stroke-width: 4;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.phase-diagram .lever-fraction {
+  fill: var(--fg);
+  font-size: var(--plot-font-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+/* The phases with their X_B and shares on one line in the plot area's top-left corner, on a halo
+   of the background as the arm labels are; and so the α mode's values. */
+.phase-diagram :is(.lever-summary, .alpha-summary) {
+  fill: var(--fg);
+  font-size: var(--plot-font-sm);
+  font-variant-numeric: tabular-nums;
+  /* Keeps the wider gap between two phases. */
+  white-space: pre;
+  pointer-events: none;
+}
+
+.phase-diagram .lever-summary .lever-phase {
+  font-weight: 700;
+}
+
+.phase-diagram :is(.lever-summary, .alpha-summary) .symbol {
+  font-style: italic;
+}
+
+.phase-diagram .lever-knob {
+  cursor: ew-resize;
+  outline: none;
+}
+
+.phase-diagram .lever-knob-target {
+  fill: transparent;
+}
+
+.phase-diagram .lever-knob-dot {
+  fill: var(--fg);
+  stroke: var(--bg);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 120ms,
+    filter 120ms;
+}
+
+/* Dragging the knob lifts it, as dragging the cut lifts the cut's knob. */
+.phase-diagram .lever-dragging .lever-knob-dot {
+  transform: scale(1.18);
+  filter: drop-shadow(0 1px 3px var(--drag-shadow));
+}
+
+.phase-diagram svg.lever-dragging,
+.phase-diagram svg.lever-dragging * {
+  cursor: grabbing;
+}
+
+/* On :focus, as the cut's handle: the knob is focused by every press, and the ring shows which
+   knob the arrow keys now move, whatever the last input was. */
+.phase-diagram .lever-knob:focus .lever-knob-dot {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+
+.guide.lever {
+  stroke: var(--fg);
+  pointer-events: none;
+}

@@ -1,16 +1,20 @@
 // The lever rule's controls (plan §4 items 5–7): the Lever toggle in the main row and the readout
 // in the side column with X₀'s slider and number field. The diagram's lever layer
 // (diagram/leverLayer.ts) draws the knob and the tie line, and the slice panel the mixture's point.
+// The cooling mode (§9 phase 23) always draws the tie line, so it greys out the toggle and hides
+// the readout, whose X₀ is in its own slider row (coolingControls.ts).
 
-import { greyInAlpha } from "./buttons";
+import { greyIn } from "./buttons";
+import { MODE_INFO } from "./modes";
 import { appendHtmlName } from "./compoundText";
 import { BALANCE, icon } from "./icons";
 import { leverOf, leverRows } from "./leverText";
 import type { Store } from "./state";
+import { createX0Input } from "./valueInput";
 
 /**
  * The Lever toggle button of the main row (plan §4 item 5), with a balance and "Lever", in a box
- * that carries its tooltip while the α mode greys it out (§9 phase 16).
+ * that carries its tooltip while the α or the cooling mode greys it out (§9 phases 16 and 23).
  */
 export function createLeverToggle(container: HTMLElement, store: Store): void {
   const box = document.createElement("div");
@@ -33,10 +37,10 @@ export function createLeverToggle(container: HTMLElement, store: Store): void {
     const { showLever, mode } = store.state;
     button.setAttribute("aria-pressed", String(showLever));
     const title = "Show or hide the lever rule at an overall composition on the cut";
-    greyInAlpha(button, box, title, mode === "alpha");
+    greyIn(button, box, title, MODE_INFO[mode].greyed.lever);
   };
   sync();
-  store.subscribe(sync);
+  store.watch(["showLever", "mode"], sync);
 }
 
 /** Appends "X" with a subscript `sub` in italic to `parent`, as the axis labels write it. */
@@ -47,8 +51,6 @@ function appendX(parent: HTMLElement, sub: string): void {
   s.textContent = sub;
   parent.append(x, s);
 }
-
-let nextId = 0;
 
 /**
  * The lever readout in the side column (plan §4 item 6), shown while the lever rule is on: X₀ with
@@ -61,25 +63,7 @@ export function createLeverReadout(container: HTMLElement, store: Store): void {
   root.setAttribute("aria-label", "Lever rule");
   const input = document.createElement("div");
   input.className = "x0-input";
-  const label = document.createElement("label");
-  appendX(label, "0");
-  const range = document.createElement("input");
-  range.type = "range";
-  range.min = "0";
-  range.max = "1";
-  range.step = "any";
-  range.id = `x0-range-${++nextId}`;
-  range.setAttribute("aria-label", "Overall composition X₀, mole fraction of B");
-  label.htmlFor = range.id;
-  const number = document.createElement("input");
-  number.type = "number";
-  number.className = "field-input";
-  number.min = "0";
-  number.max = "1";
-  number.step = "0.001";
-  number.inputMode = "decimal";
-  number.setAttribute("aria-label", "Overall composition X₀, mole fraction of B, typed value");
-  input.append(label, range, number);
+  const x0 = createX0Input(input, store, { idPrefix: "x0-range" });
   const list = document.createElement("ul");
   list.className = "lever-phases";
   const note = document.createElement("p");
@@ -88,24 +72,12 @@ export function createLeverReadout(container: HTMLElement, store: Store): void {
   root.append(input, list, note);
   container.append(root);
 
-  range.addEventListener("input", () => store.setX0(range.valueAsNumber));
-  // As the cut's field: a value that is not a number is shown back as X₀, one outside [0, 1] as
-  // where it was clamped to.
-  number.addEventListener("change", () => {
-    const raw = number.value;
-    const typed = number.valueAsNumber;
-    store.setX0(typed);
-    const { X0 } = store.state;
-    number.value = X0 === typed ? raw : X0.toFixed(3);
-  });
-
   const sync = () => {
     const state = store.state;
+    // The α and cooling modes hide it (styles/layout.css); it is not filled in there.
     root.hidden = !state.showLever;
-    if (!state.showLever) return;
-    range.value = String(state.X0);
-    range.setAttribute("aria-valuetext", state.X0.toFixed(3));
-    if (document.activeElement !== number) number.value = state.X0.toFixed(3);
+    if (root.hidden || MODE_INFO[state.mode].lever !== "toggle") return;
+    x0.sync();
     const l = leverOf(state);
     list.replaceChildren(
       ...leverRows(l).map((row) => {
@@ -126,13 +98,5 @@ export function createLeverReadout(container: HTMLElement, store: Store): void {
     note.hidden = l.kind !== "invariant";
   };
   sync();
-  store.subscribe((state, prev) => {
-    if (
-      state.showLever !== prev.showLever ||
-      state.X0 !== prev.X0 ||
-      state.atCut !== prev.atCut ||
-      state.diagram !== prev.diagram
-    )
-      sync();
-  });
+  store.watch(["showLever", "mode", "X0", "atCut", "diagram"], sync);
 }

@@ -22,7 +22,7 @@ import {
   type PointPhase,
 } from "./gibbs";
 import { clampU, GRID, type Grid } from "./grid";
-import { newton } from "./roots";
+import { bracketRoot, newton } from "./roots";
 
 export interface TieEnd {
   phase: PhaseId;
@@ -50,6 +50,16 @@ export interface SingleField {
 }
 
 export type Field = SingleField | TieField;
+
+/**
+ * A field's span in X, [lo, hi]: a one-phase field's own, a tie line's ends. Also for a named
+ * field (fields.ts `NamedField`), which has the same shape.
+ */
+export const spanOf = (
+  f:
+    | { kind: "single"; X: readonly [number, number] }
+    | { kind: "tie"; ends: readonly { X: number }[] },
+): [number, number] => (f.kind === "single" ? [f.X[0], f.X[1]] : [f.ends[0]!.X, f.ends[1]!.X]);
 
 /** Whether a field has liquid in it: L, L + S or L₁ + L₂. */
 export function holdsLiquid(f: Field): boolean {
@@ -83,16 +93,12 @@ export function binodal(alpha: number, T: number): number | null {
   const RT = R * T;
   const F = (u: number) => RT * u + alpha * (1 - 2 * fromLogit(u));
   // F > 0 just left of u = 0 exactly when T < T_c; F → −∞ as u → −∞.
-  let hi = -1e-6;
-  if (!(alpha > 0) || !(F(hi) > 0)) return null;
-  let lo = (-2 * alpha) / RT - 1; // F(lo) < RT lo + α < 0
-  for (let iter = 0; iter < 200; iter++) {
-    const mid = 0.5 * (lo + hi);
-    if (mid === lo || mid === hi) break;
-    if (F(mid) > 0) hi = mid;
-    else lo = mid;
-  }
-  return fromLogit(0.5 * (lo + hi));
+  const hi = -1e-6;
+  const fhi = F(hi);
+  if (!(alpha > 0) || !(fhi > 0)) return null;
+  const lo = (-2 * alpha) / RT - 1; // F(lo) < RT lo + α < 0
+  const { a, b } = bracketRoot(F, lo, hi, { fa: -1, fb: fhi });
+  return fromLogit(0.5 * (a + b));
 }
 
 /**
@@ -362,23 +368,33 @@ export function hull(phases: Phase[], grid: Grid = GRID): Hull {
   };
   for (const t of ties.sort((s, t) => s.ends[0].X - t.ends[0].X)) add(t);
 
+  const first = merged[0]?.ends[0].phase ?? phases[sl[0]!]!.id;
+  // Only the hull's own points: a point phase above the envelope is no phase change.
+  if (merged.length === 0) {
+    for (const k of stack) {
+      if (phases[sl[k]!]!.id !== first) throw new HullError("phase change without a tie line");
+    }
+  }
+  return { fields: fieldsFromTies(first, merged), ties: merged };
+}
+
+/**
+ * The fields across [0, 1] from the tie lines, X increasing, chained (each one's right phase
+ * the next one's left): `first` up to the first tie line, then each tie line and the one-phase
+ * field after it.
+ */
+export function fieldsFromTies(first: PhaseId, ties: readonly TieField[]): Field[] {
   const fields: Field[] = [];
   let X = 0;
-  let phase = merged[0]?.ends[0].phase ?? phases[sl[0]!]!.id;
-  for (const t of merged) {
+  let phase = first;
+  for (const t of ties) {
     fields.push({ kind: "single", phase, X: [X, t.ends[0].X] });
     fields.push(t);
     X = t.ends[1].X;
     phase = t.ends[1].phase;
   }
   fields.push({ kind: "single", phase, X: [X, 1] });
-  // Only the hull's own points: a point phase above the envelope is no phase change.
-  if (merged.length === 0) {
-    for (const k of stack) {
-      if (phases[sl[k]!]!.id !== phase) throw new HullError("phase change without a tie line");
-    }
-  }
-  return { fields, ties: merged };
+  return fields;
 }
 
 /** The hull of the phases of `params` at T: the liquid, the solid and any compound. */
@@ -394,3 +410,16 @@ export function signature(h: Hull): string {
   const first = h.fields[0] as SingleField;
   return [first.phase, ...h.ties.map((t) => `${t.ends[0].phase}|${t.ends[1].phase}`)].join(" ");
 }
+
+/** The phase at X = 0 of a `signature`. */
+export const firstPhase = (sig: string): PhaseId => sig.split(" ")[0]!;
+
+/** Every phase of a `signature`, left to right, each tie line's two in turn. */
+export const sigPhases = (sig: string): PhaseId[] => sig.split(/[ |]/);
+
+/** The tie lines of a `signature`, each as its two phases, left to right. */
+export const sigTies = (sig: string): [PhaseId, PhaseId][] =>
+  sig
+    .split(" ")
+    .slice(1)
+    .map((t) => t.split("|") as [PhaseId, PhaseId]);

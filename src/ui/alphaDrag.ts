@@ -3,7 +3,7 @@
 // cached) and asks the Web Worker for the full one (fullDiagrams.ts). Once the knob has rested
 // SETTLE_MS, or is released, the full diagram replaces the preview as soon as it is there. The
 // field labels and points' names wait for that rest even on a cached full diagram
-// (`State.alphaMoving`), so that they do not flash on and off. A position that cannot be computed
+// (`State.alpha.moving`), so that they do not flash on and off. A position that cannot be computed
 // keeps the last diagram on screen. The pad (alphaPad.ts, §9 phase 17) passes pointer moves to
 // `move` at most once per frame (schedule.ts `perFrame`), so that a slow preview drops positions
 // rather than queuing them. The timer and the worker are parameters, so that the logic can be
@@ -33,6 +33,11 @@ export interface AlphaDrag {
   move(p: AlphaPoint): void;
   /** Shows the full diagram of the last position as soon as it is there, without waiting. */
   release(): void;
+  /**
+   * Forgets the last position, its rest and the request waiting for the worker, so that a full
+   * diagram still on its way is only cached (B12): called on entering and leaving the α mode.
+   */
+  reset(): void;
 }
 
 export interface AlphaDragOptions {
@@ -106,5 +111,12 @@ export function createAlphaDrag(
       show(last, cache.get(last, true), true);
     },
     release: settle,
+    reset() {
+      if (timer !== null) timeouts.clear(timer);
+      timer = null;
+      last = null;
+      settled = false;
+      full.drop();
+    },
   };
 }

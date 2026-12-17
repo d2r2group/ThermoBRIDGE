@@ -7,8 +7,8 @@
 
 import { COMPOUND, LIQUID, type Params, type PhaseId } from "../physics/gibbs";
 import type { PlotWindow } from "../physics/plotWindow";
-import { HullError, sliceHull, type Field, type Hull } from "../physics/hull";
-import type { Diagram } from "./state";
+import { HullError, sliceHull, spanOf, type Field, type Hull } from "../physics/hull";
+import type { Diagram } from "../physics/diagram";
 
 /**
  * The kinds of field, by the phases they hold: L + L is a liquid gap and S + S a solid one; C is
@@ -83,7 +83,7 @@ export function columnFields(fields: readonly Field[], cols: number, out: Int32A
   let k = 0;
   for (let c = 0; c < cols; c++) {
     const X = (c + 0.5) / cols;
-    while (k < fields.length - 1 && X > fieldEnd(fields[k]!)) k++;
+    while (k < fields.length - 1 && X > spanOf(fields[k]!)[1]) k++;
     out[c] = k;
   }
 }
@@ -101,11 +101,6 @@ export function regionRaster(hulls: readonly Hull[], cols: number): Uint8Array {
     for (let c = 0; c < cols; c++) out[r * cols + c] = kinds[index[c]!]!;
   });
   return out;
-}
-
-/** The right edge of a field in X. */
-function fieldEnd(f: Field): number {
-  return f.kind === "single" ? f.X[1] : f.ends[1].X;
 }
 
 /**

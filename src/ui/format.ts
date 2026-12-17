@@ -28,6 +28,9 @@ export function scientific(x: number): string {
   return `${mantissa}·10${sup}`;
 }
 
+/** X₀ (or X_c) as its field, sliders and their screen-reader values write it: three decimals. */
+export const formatX0 = (X: number): string => X.toFixed(3);
+
 /**
  * A composition X_B for the bold values: three decimals, and within 0.001 of a pure end as a
  * power of ten ("4.1·10⁻⁵", "1 − 4.1·10⁻⁵"), down to the grid's reach of 10⁻⁹ (plan §2.2).
@@ -38,7 +41,7 @@ export function formatX(X: number): string {
   if (y < X_FLOOR) return "> 1 − 10⁻⁹";
   if (X < 1e-3) return scientific(X);
   if (y < 1e-3) return `1 − ${scientific(y)}`;
-  return X.toFixed(3);
+  return formatX0(X);
 }
 
 /** A composition in the readout and the lever rule: `formatX`, and the pure ends as 0 and 1. */

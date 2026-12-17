@@ -1,16 +1,26 @@
 import AxeBuilder from "@axe-core/playwright";
 import { devices, type Page } from "@playwright/test";
 import type { AlphaCache } from "../../src/ui/alphaCache";
-import { boundaries, diagram, expect, menu, plotArea, test } from "./fixtures";
+import {
+  alphaKnob,
+  boundaries,
+  diagram,
+  dgRadio,
+  expect,
+  lock,
+  menu,
+  openAlpha,
+  pad,
+  plotArea,
+  slider,
+  test,
+  touchDrag,
+} from "./fixtures";
 
 // The α pad and the T_m,B slider (plan §9 phase 17): their place in the slice panel's box, the
 // knob by mouse, touch and keys, with and without the lock to the axes, the slider, the value
 // fields in the side column, and the warning for a position that cannot be computed.
 
-const knob = (page: Page) => page.locator(".alpha-knob");
-const pad = (page: Page) => page.locator(".alpha-pad svg");
-const slider = (page: Page) => page.getByRole("slider", { name: /T_m,B/ });
-const lock = (page: Page) => page.getByRole("checkbox", { name: "Stay on the axes" });
 const value = (page: Page, name: string) => page.getByRole("spinbutton", { name });
 const invariants = (page: Page) => page.locator(".readout-invariants");
 const labels = (page: Page) =>
@@ -29,19 +39,12 @@ async function padPoint(page: Page, alphaS: number, alphaL: number) {
 
 /** Drags the mouse from the knob to (α_s, α_l) on the pad, in a few moves. */
 async function dragKnob(page: Page, alphaS: number, alphaL: number) {
-  const from = (await knob(page).locator(".alpha-knob-face").boundingBox())!;
+  const from = (await alphaKnob(page).locator(".alpha-knob-face").boundingBox())!;
   const to = await padPoint(page, alphaS, alphaL);
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await page.mouse.up();
-}
-
-async function openAlpha(page: Page, url = "./") {
-  await page.goto(url);
-  await expect(page.locator(".phase-diagram svg")).toBeVisible();
-  await page.getByRole("radio", { name: "Alpha" }).check();
-  await expect(knob(page)).toBeVisible();
 }
 
 test.describe("on a desktop", () => {
@@ -82,7 +85,7 @@ test.describe("on a desktop", () => {
 
   test("the diagram does not move when the mode changes", async ({ page }) => {
     const inAlpha = await plotArea(diagram(page));
-    await page.getByRole("radio", { name: "Delta g M" }).check();
+    await dgRadio(page).check();
     await expect(page.locator(".alpha-box")).toBeHidden();
     expect(await plotArea(diagram(page))).toEqual(inAlpha);
   });
@@ -90,9 +93,9 @@ test.describe("on a desktop", () => {
   test("the knob starts at the system with the lock unticked, as a labelled slider", async ({
     page,
   }) => {
-    await expect(knob(page)).toHaveAttribute("role", "slider");
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ +15, αₗ 0 kJ/mol");
-    await expect(knob(page).locator(".alpha-knob-grip")).toHaveCount(1);
+    await expect(alphaKnob(page)).toHaveAttribute("role", "slider");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ +15, αₗ 0 kJ/mol");
+    await expect(alphaKnob(page).locator(".alpha-knob-grip")).toHaveCount(1);
     await expect(lock(page)).not.toBeChecked();
     await expect(slider(page)).toHaveValue("1200");
     await expect(page.locator(".tmb-input output")).toHaveText("1200");
@@ -108,13 +111,13 @@ test.describe("on a desktop", () => {
     expect(await labels(page)).toContain("α + β");
     // Nearer the α_l axis than the α_s one, so the knob lands on it.
     await dragKnob(page, 2, 10);
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +10 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +10 kJ/mol");
     await expect(invariants(page)).toHaveText("This system has no invariant.");
     await expect.poll(() => labels(page)).toContain("L + S");
     await expect(value(page, "α_l (kJ/mol)")).toHaveValue("10");
     await expect(value(page, "α_s (kJ/mol)")).toHaveValue("0");
     // Back in the Δg^M mode, the system is (o) on the grid's window.
-    await page.getByRole("radio", { name: "Delta g M" }).check();
+    await dgRadio(page).check();
     await expect(page.locator(".system-label")).toHaveText("Lens with a melting peak");
   });
 
@@ -122,9 +125,9 @@ test.describe("on a desktop", () => {
     page,
   }) => {
     await dragKnob(page, 10, 15);
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ +10, αₗ +15 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ +10, αₗ +15 kJ/mol");
     await lock(page).check();
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +15 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +15 kJ/mol");
   });
 
   test("the quadrants are a checkerboard with their signs of Δh^M, and the knob's is marked, on an axis the (+,+) or (−,−) one", async ({
@@ -161,16 +164,16 @@ test.describe("on a desktop", () => {
     // (h) at (+15, 0): on the α_s axis, so only the (+,+) quadrant above it.
     expect(await active()).toEqual(["++"]);
     await dragKnob(page, -10, -15);
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ −10, αₗ −15 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ −10, αₗ −15 kJ/mol");
     expect(await active()).toEqual(["--"]);
     await page.keyboard.press("Shift+ArrowRight");
     await page.keyboard.press("Shift+ArrowRight");
     // (0, −15): on the α_l axis, so only the (−,−) quadrant left of it.
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ −15 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ −15 kJ/mol");
     expect(await active()).toEqual(["--"]);
     // At the crossing, none.
     await page.keyboard.press("Home");
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ 0 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ 0 kJ/mol");
     expect(await active()).toEqual([]);
   });
 
@@ -189,12 +192,13 @@ test.describe("on a desktop", () => {
     expect(box.y).toBeGreaterThan(plot.y - 3);
     expect(box.x + box.width).toBeLessThan(plot.x + plot.width);
     // Hidden while the knob is held, through a rest, and shown with the new values on release.
-    const from = (await knob(page).locator(".alpha-knob-face").boundingBox())!;
+    const from = (await alphaKnob(page).locator(".alpha-knob-face").boundingBox())!;
     const to = await padPoint(page, -10, 20);
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 8 });
-    await page.waitForTimeout(300);
+    // The rest: the knob has settled once the field labels, which wait for it, are back.
+    await expect.poll(async () => (await labels(page)).length).toBeGreaterThan(0);
     await expect(lines.first()).toBeHidden();
     await page.mouse.up();
     await expect(lines.first()).toBeVisible();
@@ -211,31 +215,48 @@ test.describe("on a desktop", () => {
     await expect(lines.first()).toBeHidden();
     await page.mouse.up();
     await expect(lines.first()).toBeVisible();
-    await page.getByRole("radio", { name: "Delta g M" }).check();
+    await dgRadio(page).check();
     await expect(lines.first()).toHaveText("");
+  });
+
+  test("a right-button press on the pad or the knob, held and moved, moves nothing", async ({
+    page,
+  }) => {
+    const before = await alphaKnob(page).getAttribute("aria-valuetext");
+    const face = (await alphaKnob(page).locator(".alpha-knob-face").boundingBox())!;
+    const knobCentre = { x: face.x + face.width / 2, y: face.y + face.height / 2 };
+    for (const from of [knobCentre, await padPoint(page, -20, -20)]) {
+      const to = await padPoint(page, 10, 20);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down({ button: "right" });
+      await page.mouse.move(to.x, to.y, { steps: 6 });
+      await expect(pad(page)).not.toHaveClass(/alpha-dragging/);
+      await page.mouse.up({ button: "right" });
+      await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", before!);
+    }
   });
 
   test("a press elsewhere on the pad moves the knob there", async ({ page }) => {
     const at = await padPoint(page, -20, 5);
     await page.mouse.click(at.x, at.y);
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ −20, αₗ +5 kJ/mol");
-    await expect(knob(page)).toBeFocused();
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ −20, αₗ +5 kJ/mol");
+    await expect(alphaKnob(page)).toBeFocused();
   });
 
   test("the arrow keys move the knob, past the centre onto the other axis under the lock", async ({
     page,
   }) => {
     await lock(page).check();
-    await knob(page).focus();
+    await alphaKnob(page).focus();
     await page.keyboard.press("Shift+ArrowLeft");
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ +10, αₗ 0 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ +10, αₗ 0 kJ/mol");
     // Across the knob's axis: towards the centre, then up the α_l axis.
     for (let k = 0; k < 2; k++) await page.keyboard.press("Shift+ArrowUp");
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ 0 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ 0 kJ/mol");
     await page.keyboard.press("Shift+ArrowUp");
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +5 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +5 kJ/mol");
     await page.keyboard.press("Home");
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ 0 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ 0 kJ/mol");
     await expect(invariants(page)).toHaveText("This system has no invariant.");
   });
 
@@ -267,7 +288,7 @@ test.describe("on a desktop", () => {
     const alphaL = value(page, "α_l (kJ/mol)");
     await alphaL.fill("12.3");
     await alphaL.press("Enter");
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +12.5 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ 0, αₗ +12.5 kJ/mol");
     await expect(alphaL).toHaveValue("12.5");
     await expect(value(page, "α_s (kJ/mol)")).toHaveValue("0");
     await lock(page).uncheck();
@@ -275,7 +296,7 @@ test.describe("on a desktop", () => {
     await alphaS.fill("45");
     // Leaving the field applies it too.
     await alphaS.blur();
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ +30, αₗ +12.5 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ +30, αₗ +12.5 kJ/mol");
     await expect(alphaS).toHaveValue("30");
     const TmB = value(page, "T_m,B (K)");
     await TmB.fill("700");
@@ -294,7 +315,7 @@ test.describe("on a desktop", () => {
 test("a position that cannot be computed keeps the diagram, outlines the knob and says so", async ({
   page,
 }) => {
-  await openAlpha(page, "./?timing");
+  await openAlpha(page, "?timing");
   const warning = page.locator(".alpha-warning");
   await expect(warning).toHaveText("");
   const before = await boundaries(page);
@@ -306,13 +327,13 @@ test("a position that cannot be computed keeps the diagram, outlines the knob an
     alphaCache.has = (p, preview) => p.alphaS < 0 || has.call(alphaCache, p, preview);
     alphaCache.get = (p, preview) => (p.alphaS < 0 ? null : get.call(alphaCache, p, preview));
   });
-  await knob(page).focus();
+  await alphaKnob(page).focus();
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowLeft");
   await expect(warning).toHaveText("This system could not be computed");
   await expect(warning).toHaveAttribute("aria-live", "polite");
-  await expect(knob(page)).toHaveClass(/failed/);
-  await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ −1, αₗ 0 kJ/mol");
+  await expect(alphaKnob(page)).toHaveClass(/failed/);
+  await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ −1, αₗ 0 kJ/mol");
   // The diagram of (0, 0), the last that could be computed.
   const kept = await boundaries(page);
   expect(kept).not.toEqual(before);
@@ -320,33 +341,79 @@ test("a position that cannot be computed keeps the diagram, outlines the knob an
   expect(await boundaries(page)).toEqual(kept);
   await page.keyboard.press("Home");
   await expect(warning).toHaveText("");
-  await expect(knob(page)).not.toHaveClass(/failed/);
+  await expect(alphaKnob(page)).not.toHaveClass(/failed/);
+});
+
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test("the box sits beside the diagram, as tall as it, and the column goes below", async ({
+    page,
+  }) => {
+    await openAlpha(page);
+    await expect(page.locator(".layout")).toHaveAttribute("data-alpha", "wide");
+    await expect(page.locator(".slice-panel")).toBeHidden();
+    const svg = (await diagram(page).locator("svg").first().boundingBox())!;
+    const box = (await page.locator(".alpha-box").boundingBox())!;
+    expect(box.x).toBe(svg.x + svg.width + 8);
+    expect(box.y).toBe(svg.y);
+    expect(box.height).toBe(svg.height);
+    // Grown to the widest diagram, the pad taller than under it (338 px at this width).
+    expect(svg.width).toBe(888);
+    expect((await pad(page).boundingBox())!.height).toBeGreaterThan(338);
+    const column = (await page.locator(".controls").boundingBox())!;
+    expect(column.y).toBeGreaterThan(svg.y + svg.height);
+    expect(box.x + box.width).toBeLessThanOrEqual(1920);
+    // The values sit in the box, and back in the Δg^M mode the slice panel returns.
+    await expect(page.locator(".alpha-box-fields")).toBeVisible();
+    await dgRadio(page).check();
+    await expect(page.locator(".layout")).not.toHaveAttribute("data-alpha", "wide");
+    await expect(page.locator(".slice-panel svg")).toBeVisible();
+  });
+});
+
+test.describe("on a wider screen at a 20 px root font", () => {
+  test.use({ viewport: { width: 2400, height: 1080 } });
+
+  test("the diagram beside the box grows to --plots-max, 55.5rem (B25 h)", async ({ page }) => {
+    await openAlpha(page);
+    await page.addStyleTag({ content: "html { font-size: 20px; }" });
+    await expect(page.locator(".layout")).toHaveAttribute("data-alpha", "wide");
+    await expect
+      .poll(async () => (await diagram(page).locator("svg").first().boundingBox())!.width)
+      .toBe(55.5 * 20);
+  });
+});
+
+test.describe("on a screen a little narrower", () => {
+  test.use({ viewport: { width: 1460, height: 900 } });
+
+  test("the box stays beside the diagram, its fields without their units", async ({ page }) => {
+    await openAlpha(page);
+    await expect(page.locator(".layout")).toHaveAttribute("data-alpha", "wide");
+    const box = page.locator(".alpha-box");
+    await expect(box).not.toHaveClass(/fields-units/);
+    await expect(page.locator(".alpha-box-fields")).toBeVisible();
+    expect((await box.boundingBox())!.x + (await box.boundingBox())!.width).toBeLessThanOrEqual(
+      1460,
+    );
+    // The compound's sliders lie flat in the narrowed column.
+    await page.getByRole("checkbox", { name: /Line Compound/ }).check();
+    await expect(box).toHaveClass(/compound-flat/);
+    await expect(box).not.toHaveClass(/compound-swap/);
+  });
 });
 
 test.describe("on a phone", () => {
   const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"];
   test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent });
 
-  /** Drags one finger from (x, y) to (x + dx, y + dy) through real touch events. */
-  async function touchDrag(page: Page, x: number, y: number, dx: number, dy: number) {
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type: "touchStart" | "touchMove" | "touchEnd", t: number) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: type === "touchEnd" ? [] : [{ x: x + dx * t, y: y + dy * t, id: 1 }],
-      });
-    await touch("touchStart", 0);
-    for (let k = 1; k <= 6; k++) await touch("touchMove", k / 6);
-    await touch("touchEnd", 1);
-    await cdp.detach();
-  }
-
   test.beforeEach(({ page }) => openAlpha(page));
 
   test("the knob and the slider follow a finger, and the page does not scroll", async ({
     page,
   }) => {
-    const face = (await knob(page).locator(".alpha-knob-face").boundingBox())!;
+    const face = (await alphaKnob(page).locator(".alpha-knob-face").boundingBox())!;
     const to = await padPoint(page, -15, 0);
     const scroll = await page.evaluate(() => scrollY);
     await touchDrag(
@@ -356,7 +423,7 @@ test.describe("on a phone", () => {
       to.x - face.x - face.width / 2,
       0,
     );
-    await expect(knob(page)).toHaveAttribute("aria-valuetext", "αₛ −15, αₗ 0 kJ/mol");
+    await expect(alphaKnob(page)).toHaveAttribute("aria-valuetext", "αₛ −15, αₗ 0 kJ/mol");
     expect(await page.evaluate(() => scrollY)).toBe(scroll);
 
     const box = (await slider(page).boundingBox())!;

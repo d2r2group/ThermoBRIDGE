@@ -2,11 +2,23 @@
 // with a guide down to the slice panel, dragged along the cut or stepped from the keyboard, in
 // a two-phase field the bold tie line through it with each arm labelled with the share of the
 // phase at its other end, and the phases with their X_B and shares on one line in the top left.
+// The cooling mode (plan §9 phase 23) always draws the tie line, its arms and that line, at the
+// cooling point; its knob and guide are hidden there (styles/layout.css).
 
-import { attachAxisDrag } from "../axisDrag";
+import { attachX0Drag } from "../cutDrag";
+import { formatX0 } from "../format";
 import { appendSvgName, setSvgName } from "../compoundText";
-import { HIT_BAND, LEVER_KNOB_R, MARGIN, measureText, xOf, yOf, type PlotSize } from "../geometry";
-import { leverArms, leverOf, leverRows, type LeverArm } from "../leverText";
+import {
+  HIT_BAND,
+  LEVER_KNOB_R,
+  MARGIN,
+  measureText,
+  PX_PER_CHAR,
+  xOf,
+  yOf,
+  type PlotSize,
+} from "../geometry";
+import { leverArms, leverOf, leverRows, leverShown, type LeverArm } from "../leverText";
 import type { Layer } from "../marks";
 import type { State, Store } from "../state";
 import { spreadApart } from "../textLayout";
@@ -16,8 +28,6 @@ const ARM_LABEL_ABOVE = 11;
 const ARM_LABEL_BELOW = 22;
 /** Least space between the two arm labels, CSS px. */
 const ARM_LABEL_GAP = 8;
-/** An arm label's estimated width per character before layout, CSS px (12 px text). */
-const ARM_PX_PER_CHAR = 7;
 /** The summary line's left edge and baseline inside the plot area's top-left corner, CSS px. */
 export const SUMMARY_X = 6;
 export const SUMMARY_Y = 16;
@@ -64,50 +74,6 @@ function setSummary(el: SVGTextElement, state: Readonly<State>): void {
 }
 
 /**
- * X₀ after pressing `key` on the knob, or null for a key that does not move it: arrows step it by
- * 0.01, Page Up/Down by 0.1, Home/End go to 0 and 1. The store clamps the result into [0, 1].
- */
-export function x0AfterKey(key: string, X0: number): number | null {
-  const step: Record<string, number> = {
-    ArrowRight: 0.01,
-    ArrowUp: 0.01,
-    ArrowLeft: -0.01,
-    ArrowDown: -0.01,
-    PageUp: 0.1,
-    PageDown: -0.1,
-  };
-  if (key === "Home") return 0;
-  if (key === "End") return 1;
-  if (!Object.hasOwn(step, key)) return null;
-  // Rounded, so that steps from 0.5 land on 0.51 rather than 0.51000000000000001.
-  return Math.round((X0 + step[key]!) * 1e6) / 1e6;
-}
-
-/**
- * Lets the knob be dragged along the cut inside `svg` and stepped from the keyboard, on the cut's
- * own drag (`attachAxisDrag`), with the offset in X. `svg` has the class `lever-dragging` during a
- * drag.
- */
-function attachLeverDrag(
-  svg: SVGSVGElement,
-  knob: SVGGElement,
-  store: Store,
-  size: () => PlotSize,
-): void {
-  attachAxisDrag({
-    svg,
-    targets: [knob],
-    focus: knob,
-    axis: "x",
-    toValue: (x) => x / size().width,
-    value: () => store.state.X0,
-    keyStep: x0AfterKey,
-    onChange: (X) => store.setX0(X),
-    draggingClass: "lever-dragging",
-  });
-}
-
-/**
  * Builds the lever rule in `group` and its knob in `knobLayer`, over the cut's handle so that the
  * knob takes the pointer first, and lets the knob be dragged in `svg`; returns its drawer.
  */
@@ -125,7 +91,7 @@ export function createLeverLayer(
   // screen readers.
   const summary = group
     .append<SVGTextElement>("text")
-    .attr("class", "lever-summary")
+    .attr("class", "lever-summary halo-text")
     .attr("aria-hidden", "true")
     .attr("x", SUMMARY_X)
     .attr("y", SUMMARY_Y);
@@ -143,12 +109,14 @@ export function createLeverLayer(
     .attr("class", "lever-knob-target")
     .attr("r", HIT_BAND / 2);
   knob.append("circle").attr("class", "lever-knob-dot").attr("r", LEVER_KNOB_R);
-  attachLeverDrag(svg, knob.node() as SVGGElement, store, size);
+  // Dragged along the cut, with the class `lever-dragging`.
+  attachX0Drag(svg, knob.node() as SVGGElement, store, size, { cls: "lever-dragging" });
 
   // The arm labels are pushed apart when they would meet.
   return (state, size) => {
-    for (const g of [group, knobLayer]) g.attr("display", state.showLever ? null : "none");
-    if (!state.showLever) return;
+    const shown = leverShown(state);
+    for (const g of [group, knobLayer]) g.attr("display", shown ? null : "none");
+    if (!shown) return;
     const l = leverOf(state);
     setSummary(summary.node()!, state);
     const y = yOf(state.cut, state.window, size);
@@ -161,7 +129,7 @@ export function createLeverLayer(
     knob
       .attr("transform", `translate(${x0},${y})`)
       .attr("aria-valuenow", l.X0)
-      .attr("aria-valuetext", l.X0.toFixed(3));
+      .attr("aria-valuetext", formatX0(l.X0));
     const tie = l.kind === "tie" ? l.phases : null;
     tieLine
       .attr("display", tie ? null : "none")
@@ -174,13 +142,13 @@ export function createLeverLayer(
       .selectAll<SVGTextElement, LeverArm>("text")
       .data(arms)
       .join("text")
-      .attr("class", "lever-fraction")
+      .attr("class", "lever-fraction halo-text")
       .attr("data-side", (_, k) => (k === 0 ? "left" : "right"))
       .attr("y", y < ARM_LABEL_BELOW + LEVER_KNOB_R ? y + ARM_LABEL_BELOW : y - ARM_LABEL_ABOVE)
       .each(function (a) {
         setSvgName(this, a.text, state.diagram.naming.compound);
       });
-    const widths = texts.nodes().map((el) => measureText(el, ARM_PX_PER_CHAR));
+    const widths = texts.nodes().map((el) => measureText(el, PX_PER_CHAR.sm));
     const placed = spreadApart(
       arms.map((a) => xOf(0.5 * (a.from + a.to), size)),
       widths,

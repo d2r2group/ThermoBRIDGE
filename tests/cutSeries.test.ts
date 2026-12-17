@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INVARIANT_KINDS, scan } from "../src/physics/events";
+import { isCongruent, isInvariant, scan } from "../src/physics/events";
 import { sliceHull } from "../src/physics/hull";
 import { compoundPreset, preset, PRESETS } from "../src/physics/presets";
 import { seriesCuts, seriesName } from "../src/ui/cutSeries";
@@ -46,11 +46,7 @@ describe("seriesCuts", () => {
         expect(c.T).toBeLessThan(window.Tmax);
       }
       const inside = events.filter(
-        (e) =>
-          (["maximum", "minimum", "congruent"].includes(e.kind) ||
-            INVARIANT_KINDS.includes(e.kind)) &&
-          e.T > window.Tmin &&
-          e.T < window.Tmax,
+        (e) => (isCongruent(e) || isInvariant(e)) && e.T > window.Tmin && e.T < window.Tmax,
       );
       expect(cuts.filter((c) => c.event).map((c) => c.event)).toEqual(
         [...inside].sort((a, b) => b.T - a.T),

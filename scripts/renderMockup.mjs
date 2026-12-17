@@ -4,6 +4,8 @@
 // CSS and composited on a transparent background. Run `npm run build` and `npm run preview`
 // first, then `npm run mockup`.
 
+// @ts-check
+
 import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
@@ -14,16 +16,35 @@ const HOST = "thermobridge.d2r2group.com";
 
 /**
  * Screen size (CSS px), height of the browser chrome above the page, device pixel ratio, touch,
- * and the zoom that fits the screen into its frame in the figure.
+ * the zoom that fits the screen into its frame in the figure, and the link it opens: one mode
+ * each, the phone in the Δg^M mode, the tablet in the cooling mode on (h) below its eutectic (plan
+ * §9 phase 24) and the desktop in the α mode on (h).
  */
 const DEVICES = {
-  phone: { width: 390, height: 844, chrome: 110, scale: 3, mobile: true, zoom: 0.82 },
-  tablet: { width: 820, height: 1180, chrome: 74, scale: 2, mobile: true, zoom: 0.6 },
-  desktop: { width: 1512, height: 982, chrome: 82, scale: 2, mobile: false, zoom: 0.75 },
+  phone: { width: 390, height: 844, chrome: 110, scale: 3, mobile: true, zoom: 0.82, hash: "" },
+  tablet: {
+    width: 820,
+    height: 1180,
+    chrome: 74,
+    scale: 2,
+    mobile: true,
+    zoom: 0.6,
+    hash: "#h;P,600,.3",
+  },
+  desktop: {
+    width: 1512,
+    height: 982,
+    chrome: 82,
+    scale: 2,
+    mobile: false,
+    zoom: 0.75,
+    hash: "#h;A",
+  },
 };
 
 const browser = await chromium.launch();
 
+/** @type {Record<string, string>} Each device's screenshot, as a data URL. */
 const shots = {};
 for (const [name, d] of Object.entries(DEVICES)) {
   const page = await browser.newPage({
@@ -33,13 +54,14 @@ for (const [name, d] of Object.entries(DEVICES)) {
     hasTouch: d.mobile,
     colorScheme: "light",
   });
-  await page.goto(SITE);
+  await page.goto(SITE + d.hash);
   // Lets the slice's axis transition settle.
   await page.waitForTimeout(1500);
   shots[name] = `data:image/png;base64,${(await page.screenshot()).toString("base64")}`;
   await page.close();
 }
 
+/** @param {string} d @param {number} size @param {string} color @param {number} width */
 const icon = (d, size = 20, color = "currentColor", width = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const BACK = '<path d="M15 5l-7 7 7 7"/>';
@@ -80,6 +102,7 @@ const phoneChrome = `<div class="iphone">
   <div class="bar"><span class="field">${AA}<span class="host">${icon(LOCK, 12, "#000", 2.4)}${HOST}</span>${icon(RELOAD, 17, "#000")}</span></div>
 </div>`;
 
+/** @param {keyof typeof DEVICES} name @param {string} chrome */
 const screen = (name, chrome) => {
   const d = DEVICES[name];
   return `<div class="native" style="width:${d.width}px;height:${d.height}px;zoom:${d.zoom}">${chrome}<img src="${shots[name]}" style="width:${d.width}px;height:${d.height - d.chrome}px"></div>`;

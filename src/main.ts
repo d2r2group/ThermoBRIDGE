@@ -14,6 +14,8 @@ import {
   createMetastableToggle,
   createReadout,
 } from "./ui/controls";
+import { createCoolingControls } from "./ui/coolingControls";
+import { createCoolingPanels } from "./ui/coolingLayout";
 import { createExportRow } from "./ui/exportRow";
 import type { FigurePlots } from "./ui/figure";
 import { createLeverReadout, createLeverToggle } from "./ui/leverControls";
@@ -24,7 +26,8 @@ import { createFooter } from "./ui/modelDetails";
 import { createPhaseDiagram } from "./ui/diagram/phaseDiagram";
 import { createSlicePanel } from "./ui/slicePanel";
 import { createShare } from "./ui/share";
-import { computeDiagram, Store } from "./ui/state";
+import { Store } from "./ui/state";
+import { computeDiagram } from "./physics/diagram";
 import { createSystemMenu } from "./ui/systemMenu";
 import { createSystemPanel } from "./ui/systemPanel";
 import { createThemeToggle } from "./ui/theme";
@@ -47,11 +50,14 @@ probe.remove();
 // From top to bottom (plan §4): the logo (which snaps the cut to the next invariant), the info
 // button, the mode toggle (§9 phase 16) and the main row (the System menu, Lever, Metastable,
 // Labels and Share; under the logo on a narrow phone), with the theme button at the far right; then
-// the plots, fitted to the window's height, with the α mode's pad over the lower one's box (phase
-// 17), and a column beside them where it has 19rem, or below them otherwise: the cut input (in the
-// α mode, the α values in its place), the lever readout (while the lever rule is on), the readout
-// (for screen readers only), the export row (Export TDB and Export figure(s), §9 phase 20) and
-// the Parameters panel. The footer follows, after <main>.
+// the plots, fitted to the window's height, with the α mode's pad over the lower one's box or
+// beside the diagram (phase 17, alphaLayout.ts), or in the cooling mode the cooling curve and the
+// microstructure in the lower one's place or beside the diagram (phases 23–24, coolingLayout.ts),
+// and a column beside them where it has 19rem, or below them otherwise: the cut input (in the α
+// mode, the α values in its place; in the cooling mode its slider row, which moves under the
+// diagram where the panels sit beside it), the lever readout (while the lever rule is on), the
+// readout (for screen readers only), the export row (Export TDB and Export figure(s), §9 phase 20)
+// and the Parameters panel. The footer follows, after <main>.
 const header = document.createElement("header");
 const mainRow = document.createElement("div");
 mainRow.className = "main-row";
@@ -93,15 +99,23 @@ createLeverToggle(mainRow, store);
 createMetastableToggle(mainRow, store);
 createLabelsToggle(mainRow, store);
 createShare(mainRow, store);
-figurePlots = {
-  app,
-  diagram: createPhaseDiagram(diagram, store),
-  slice: createSlicePanel(slice, store),
-};
+const diagramPlot = createPhaseDiagram(diagram, store);
+const slicePlot = createSlicePanel(slice, store);
 // The α mode's pad and slider over the slice panel's box, and its values after the cut input.
 const timing = new URLSearchParams(location.search).has("timing");
 const alphaCache = new AlphaCache();
 createAlphaPad(plots, controls, store, { cache: alphaCache });
+const coolingControls = createCoolingControls(plots, store);
+coolingControls.stopOn(diagram);
+figurePlots = {
+  app,
+  diagram: diagramPlot,
+  slice: slicePlot,
+  cooling: createCoolingPanels(plots, layout, store, {
+    row: coolingControls.row,
+    column: controls,
+  }),
+};
 createFooter(document.body);
 
 // A share link (plan §8 row 19), at start-up or pasted into an open tab: the fragment is imported,

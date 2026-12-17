@@ -40,13 +40,14 @@ header .theme-toggle {
   grid-area: theme;
 }
 
-/* Below 944 px of page width the header compacts as pTerrain's does, with Lever, Metastable and
+/* Below 988 px of page width the header compacts as pTerrain's does, with Lever, Metastable and
    Share as icons alone; the logo keeps its full size (138 px wide). The breakpoint was set for the
    old 246 px logo, where the full header (with the two header buttons, an 84 px Lever, a 120 px
    Metastable and a 104 px Share button, and the gaps: 696 px) left the System menu less than 9rem
    below 840 px; the 145 px logo leaves it 9rem down to 739 px. The mode toggle (92 px and a 12 px
-   gap, §9 phase 16) moved it from 840 px by 104 px. */
-@container app (max-width: 58.95rem) {
+   gap, §9 phase 16) moved it from 840 px by 104 px, and its third segment (44 px, phase 23) by
+   44 px more. */
+@container app (max-width: 61.7rem) {
   .main-row > .metastable-toggle,
   .main-row .lever-toggle,
   .main-row button.share {
@@ -72,11 +73,11 @@ header .theme-toggle {
   }
 }
 
-/* From 712 px of page width down the main row moves under the logo, and the two buttons and the
-   toggle stay on the logo's line: the compact header, with the full-size logo, takes 565–567 px
-   without the menu (its labels' width varies with the fonts), which leaves the menu less than 9rem
-   below about 711 px. layout.css follows this switch. */
-@container app (max-width: 44.55rem) {
+/* From 756 px of page width down the main row moves under the logo, and the two buttons and the
+   toggle stay on the logo's line: the compact header, with the full-size logo and the three-way
+   mode toggle, takes 609–611 px without the menu (its labels' width varies with the fonts), which
+   leaves the menu less than 9rem below about 755 px. layout.css follows this switch. */
+@container app (max-width: 47.3rem) {
   header {
     grid-template-areas:
       "logo info mode . theme"
@@ -84,10 +85,10 @@ header .theme-toggle {
   }
 }
 
-/* Below 370 px of page width (a narrow phone) the logo's line, with the full logo, the two buttons,
-   the mode toggle and the gaps (365–367 px, as the mode toggle's width varies with the fonts),
-   would squeeze the logo, so it gives way to its ΔG^M mark, as high (56 px wide). */
-@container app (max-width: 23.1rem) {
+/* Below 414 px of page width (a phone) the logo's line, with the full logo, the two buttons, the
+   mode toggle and the gaps (409–411 px, as the mode toggle's width varies with the fonts), would
+   squeeze the logo, so it gives way to its ΔG^M mark, as high (56 px wide). */
+@container app (max-width: 25.85rem) {
   /* By tag too, to win over the rules below that hide the mark. */
   header .logo svg.logo-full {
     display: none;
@@ -95,6 +96,23 @@ header .theme-toggle {
 
   header .logo svg.logo-narrow {
     display: block;
+  }
+}
+
+/* Below 340 px of page width (a 360 px phone or narrower) the logo's line, with the mark (56 px),
+   the two buttons, the three-way mode toggle (136 px) and four gaps (328 px, 12 px kept for the
+   fonts), would squeeze the mark, which the toggle's 44 px segments cannot give way to, so the
+   toggle takes a row of its own, between the logo's line and the main row. */
+@container app (max-width: 21.2rem) {
+  header {
+    grid-template-areas:
+      "logo info . . theme"
+      "mode mode mode mode mode"
+      "main main main main main";
+  }
+
+  header .mode-toggle {
+    justify-self: start;
   }
 }
 
@@ -266,8 +284,11 @@ header > .icon-button .icon,
   border-radius: var(--radius) 0 0 var(--radius);
 }
 
-.mode-toggle label:last-child {
+.mode-toggle label + label {
   border-left: 0;
+}
+
+.mode-toggle label:last-child {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 
@@ -326,7 +347,7 @@ header > .icon-button .icon,
   border: 1px solid var(--muted);
   border-radius: var(--radius);
   background: var(--bg);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  box-shadow: 0 2px 8px var(--menu-shadow);
 }
 
 .share-fallback p {

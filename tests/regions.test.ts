@@ -14,7 +14,7 @@ import {
   rowT,
   type RegionKind,
 } from "../src/ui/regions";
-import { computeDiagram } from "../src/ui/state";
+import { computeDiagram } from "../src/physics/diagram";
 
 const COLS = 200;
 const ROWS = 120;

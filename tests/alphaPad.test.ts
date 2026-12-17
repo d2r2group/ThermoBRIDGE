@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   alphasAfterKey,
   alphasAt,
+  grabOffset,
   onAxes,
   padXY,
   snapAlphas,
@@ -13,7 +14,8 @@ import {
   type Alphas,
 } from "../src/ui/alphaKnob";
 import { ALPHA_MAX, clampTmB, TMB_MAX, TMB_MIN, type AlphaPoint } from "../src/ui/alphaPoint";
-import { GRID_PRESETS, knobText, xcText } from "../src/ui/alphaPad";
+import { GRID_PRESETS, knobText } from "../src/ui/alphaPadSvg";
+import { xcText } from "../src/ui/alphaSliders";
 
 const SIDE = 300;
 const H: AlphaPoint = { alphaS: 15, alphaL: 0, TmB: 1200, compound: null };
@@ -37,6 +39,25 @@ describe("the grid presets' magnet", () => {
       alphaS: 0,
       alphaL: 0,
     });
+  });
+});
+
+describe("the pad's grab offset (B22)", () => {
+  it("keeps the grab point in α units, so that a resize mid-drag does not move the knob", () => {
+    // The knob at H, grabbed 12 px right of and 6 px above its centre on a 300 px pad.
+    const at = padXY(H, SIDE);
+    const offset = grabOffset(H, at.x + 12, at.y - 6, SIDE);
+    expect(alphasAt(at.x + 12, at.y - 6, SIDE, offset)).toEqual({ alphaS: 15, alphaL: 0 });
+    // The pad grows to 400 px with the pointer still on the grabbed point of the knob.
+    const grown = padXY(H, 400);
+    const k = 400 / SIDE;
+    expect(alphasAt(grown.x + 12 * k, grown.y - 6 * k, 400, offset)).toEqual({
+      alphaS: 15,
+      alphaL: 0,
+    });
+    // A pixel offset would have moved it by 12 and 6 px of the old scale's α.
+    const px = alphasAt(grown.x + 12 * k - 12, grown.y - 6 * k + 6, 400);
+    expect(px).not.toEqual({ alphaS: 15, alphaL: 0 });
   });
 });
 

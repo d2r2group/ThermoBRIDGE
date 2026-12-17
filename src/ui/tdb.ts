@@ -4,7 +4,7 @@
 // substitutional GAMMA, all in J/mol. No DOM here.
 
 import { R } from "../physics/gibbs";
-import type { Components } from "./state";
+import type { Components } from "../physics/diagram";
 import type { SystemSpec } from "./systemFile";
 
 /** Element names that a TDB file reserves: the electron gas and the vacancy. */

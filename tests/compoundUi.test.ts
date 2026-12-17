@@ -30,8 +30,7 @@ const fieldsOf = (id: PresetId, T: number) => fieldsAt(preset(id).params, T, sca
 
 describe("a line compound's line on the diagram", () => {
   const linesOf = (id: PresetId) => {
-    const { params, window } = preset(id);
-    return compoundLines(params, boundaries(params, window, scanOf(id)));
+    return compoundLines(preset(id).params, boundaries(scanOf(id)));
   };
 
   it("runs at X_c over the temperatures where the compound is stable", () => {

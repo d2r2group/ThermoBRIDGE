@@ -13,10 +13,9 @@
 // across X_c, above a congruent transformation of γ into S, is α. Without a gap the solid on both
 // sides of γ is one solution, α (§9 phase 13, as in c7).
 
-import { COMPOUND, criticalT, LIQUID, SOLID, type Compound, type Params } from "./gibbs";
-import type { PlotWindow } from "./plotWindow";
-import { scan as scanWindow, type Scan } from "./events";
-import type { Field, Hull, TieEnd } from "./hull";
+import { COMPOUND, criticalT, LIQUID, SOLID, type Compound } from "./gibbs";
+import type { Scan } from "./events";
+import { sigPhases, sigTies, type Field, type Hull, type TieEnd } from "./hull";
 
 export type SolidNaming = "S" | "alphaBeta" | "alpha12";
 
@@ -118,7 +117,7 @@ export function compoundName(c: Compound, components: ComponentNames): CompoundN
 }
 
 /** Whether the field signature (hull.ts) has the phase in it. */
-const sigHas = (sig: string, phase: string) => sig.split(/[ |]/).includes(phase);
+const sigHas = (sig: string, phase: string) => sigPhases(sig).includes(phase);
 
 /** Whether the compound is stable somewhere in the scan's window. */
 export function compoundStable(scanned: Scan): boolean {
@@ -130,7 +129,7 @@ export function compoundStable(scanned: Scan): boolean {
 
 /** How the solid is named in this system, from its events and stepped fields. */
 export function solidNaming(scanned: Scan): SolidNaming {
-  const gap = (sig: string) => sig.includes(`${SOLID}|${SOLID}`);
+  const gap = (sig: string) => sigTies(sig).some(([a, b]) => a === SOLID && b === SOLID);
   const hasGap =
     scanned.steps.some((s) => gap(s.sig)) ||
     scanned.events.some((e) => gap(e.sigBelow) || gap(e.sigAbove));
@@ -180,6 +179,19 @@ function tieNames(rules: NameRules, [p, q]: [TieEnd, TieEnd]): [string, string] 
   return [phaseName(rules, p.phase, p.X), phaseName(rules, q.phase, q.X)];
 }
 
+/**
+ * The names of a mixture's phases, in their order: two of one phase as the ends of their tie line
+ * (L₁ and L₂, α and β), any other by its own name. For the microstructure's key (plan §9 phase 24).
+ */
+export function mixtureNames(rules: NameRules, phases: readonly TieEnd[]): string[] {
+  return phases.map((p, k) => {
+    const twin = phases.find((q, j) => j !== k && q.phase === p.phase);
+    if (!twin) return phaseName(rules, p.phase, p.X);
+    const left = p.X < twin.X || (p.X === twin.X && phases.indexOf(twin) > k);
+    return tieNames(rules, left ? [p, twin] : [twin, p])[left ? 0 : 1];
+  });
+}
+
 /** A tie line's field name: the liquid first, otherwise left to right ("L + α", "α + β"). */
 function tieFieldName([a, b]: [string, string], [p, q]: [TieEnd, TieEnd]): string {
   return q.phase === LIQUID && p.phase !== LIQUID ? `${b} + ${a}` : `${a} + ${b}`;
@@ -209,12 +221,8 @@ export function nameField(rules: NameRules, f: Field): NamedField {
 }
 
 /** The naming of a system over its window, with the component names for a line compound. */
-export function fields(
-  params: Params,
-  window: PlotWindow,
-  scanned: Scan = scanWindow(params, window),
-  components: ComponentNames = { A: "A", B: "B" },
-): Naming {
+export function fields(scanned: Scan, components: ComponentNames = { A: "A", B: "B" }): Naming {
+  const { params } = scanned;
   const rules: NameRules = {
     solid: solidNaming(scanned),
     compound:

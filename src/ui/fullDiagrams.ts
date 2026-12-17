@@ -8,7 +8,7 @@
 import { computeAlpha, type Cached } from "./alphaCache";
 import { quantise, type AlphaPoint } from "./alphaPoint";
 import { named, type NameRules } from "../physics/fields";
-import type { Diagram } from "./state";
+import type { Diagram } from "../physics/diagram";
 
 /** A diagram as the worker posts it: plain data, the naming's rules in place of its function. */
 export type PostedDiagram = Omit<Diagram, "naming"> & { naming: NameRules };
@@ -39,6 +39,8 @@ export interface Channel {
 export interface FullDiagrams {
   /** Asks for the full diagram of `p` (rounded to the steps). */
   request(p: AlphaPoint): void;
+  /** Drops the request that waits, if any; the one with the channel still replies. */
+  drop(): void;
 }
 
 /**
@@ -69,6 +71,9 @@ export function createFullDiagrams(
       }
       running = true;
       channel.send(point);
+    },
+    drop() {
+      waiting = null;
     },
   };
 }

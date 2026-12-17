@@ -6,7 +6,7 @@ import { metastable, metastableTiesAt, type MetastableTie } from "../src/physics
 import type { Params } from "../src/physics/gibbs";
 import { invariantsOf, scanOf, SYSTEMS, type TestSystem } from "./sliceFixtures";
 
-const extensionsOf = (sys: TestSystem) => metastable(sys.params, sys.window, scanOf(sys));
+const extensionsOf = (sys: TestSystem) => metastable(scanOf(sys));
 const CASES = SYSTEMS.map((s) => [s.id, s] as const);
 
 /** The tie line of `ext`'s phases at T, refined from the guess. */
@@ -53,7 +53,7 @@ describe("metastable extensions", () => {
   });
 
   it.each(CASES)("%s: each continues its stable boundary smoothly", (_, sys) => {
-    const drawn = boundaries(sys.params, sys.window, scanOf(sys));
+    const drawn = boundaries(scanOf(sys));
     const dT = 1e-3;
     for (const ext of extensionsOf(sys)) {
       const T0 = ext.T0;

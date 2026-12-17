@@ -1,8 +1,8 @@
 // Import and Export in the Parameters panel (plan §8 rows 17 and 18): the hidden file picker that
 // Import opens, and the download of the applied system as a JSON file, with the download helper
-// that the TDB and figure exports (exportRow.ts) use too.
+// that the TDB and figure exports (figureExport.ts) use too.
 
-import { report, setLabel } from "./buttons";
+import { labelledButton, report } from "./buttons";
 import { DOWNLOAD, UPLOAD } from "./icons";
 import type { Store } from "./state";
 import {
@@ -16,6 +16,12 @@ import {
 /** The largest file Import reads, bytes: a system file is well under 1 KB. */
 export const MAX_FILE_BYTES = 64 * 1024;
 
+/** Import and Export side by side, with the picker, and the Export button alone. */
+export interface FileActions {
+  element: HTMLElement;
+  exportButton: HTMLButtonElement;
+}
+
 /**
  * Import and Export side by side, with the picker. A file that is too large, or that
  * `parseSystemFile` rejects, is reported with `warn`; one that it reads goes to `importSystem`.
@@ -24,20 +30,17 @@ export function createFileActions(
   store: Store,
   importSystem: (system: SystemSpec) => void,
   warn: (text: string) => void,
-): HTMLElement {
+): FileActions {
   const actions = document.createElement("div");
   actions.className = "file-actions";
-  const actionButton = (body: string, text: string, title: string) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `btn ${text.toLowerCase()}`;
-    setLabel(button, body, text);
-    button.title = title;
-    actions.append(button);
-    return button;
-  };
-  const importButton = actionButton(UPLOAD, "Import", "Load a system from a JSON file");
-  const exportButton = actionButton(DOWNLOAD, "Export", "Save the applied system as a JSON file");
+  const importButton = labelledButton("import", UPLOAD, "Import", "Load a system from a JSON file");
+  const exportButton = labelledButton(
+    "export",
+    DOWNLOAD,
+    "Export",
+    "Save the applied system as a JSON file",
+  );
+  actions.append(importButton, exportButton);
   const picker = document.createElement("input");
   picker.type = "file";
   picker.accept = ".json,application/json";
@@ -55,7 +58,15 @@ export function createFileActions(
       warn(`Not a ThermoBRIDGE system file: it is larger than ${MAX_FILE_BYTES / 1024} KB.`);
       return;
     }
-    const parsed = parseSystemFile(await file.text());
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      // A file that cannot be read (moved or locked since it was picked) is said so (B25 a).
+      warn("Not a ThermoBRIDGE system file: it could not be read.");
+      return;
+    }
+    const parsed = parseSystemFile(text);
     if (parsed.ok) importSystem(parsed.value);
     else warn(`Not a ThermoBRIDGE system file: ${parsed.problem}.`);
   };
@@ -67,7 +78,7 @@ export function createFileActions(
     const system = appliedSystem(store.state);
     download(new Blob([toSystemFile(system)], { type: "application/json" }), fileName(system.name));
   });
-  return actions;
+  return { element: actions, exportButton };
 }
 
 /** Downloads `blob` as `name`. */

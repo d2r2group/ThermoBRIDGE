@@ -8,59 +8,35 @@
 
 import { invariantsOf } from "../physics/events";
 import { nameField, type NamedField } from "../physics/fields";
+import { spanOf } from "../physics/hull";
 import { spokenName } from "./compoundText";
 import { formatComposition, formatTemperature } from "./format";
 import { EYE, EYE_OFF, icon } from "./icons";
-import { leverOf, leverSentence } from "./leverText";
+import { leverOf, leverSentence, leverShown } from "./leverText";
 import { invariantText } from "./logo";
 import { labelsWait, type State, type Store } from "./state";
+import { MODE_INFO } from "./modes";
+import { createValueInput } from "./valueInput";
 
 /** The slider and number field that set T*. */
 export function createCutInput(container: HTMLElement, store: Store): void {
   const root = document.createElement("div");
   root.className = "cut-input";
-  const label = document.createElement("label");
-  const symbol = document.createElement("i");
-  symbol.textContent = "T";
-  label.append(symbol, "* (K)");
-  const range = document.createElement("input");
-  range.type = "range";
-  range.step = "any";
-  range.id = uniqueId("cut-range");
-  range.setAttribute("aria-label", "Cut temperature T* (K)");
-  label.htmlFor = range.id;
-  const number = document.createElement("input");
-  number.type = "number";
-  number.className = "field-input";
-  number.step = "any";
-  number.inputMode = "decimal";
-  number.setAttribute("aria-label", "Cut temperature T* (K), typed value");
-  root.append(label, range, number);
   container.append(root);
-
-  range.addEventListener("input", () => store.setCut(range.valueAsNumber));
-  // A value that is not a number leaves the cut where it was and shows it again; one outside the
-  // window shows where it was clamped to. Otherwise the field keeps what was typed.
-  number.addEventListener("change", () => {
-    const raw = number.value;
-    const typed = number.valueAsNumber;
-    store.setCut(typed);
-    const { cut } = store.state;
-    number.value = cut === typed ? raw : cut.toFixed(1);
+  const input = createValueInput(root, {
+    label: "<i>T</i>* (K)",
+    ariaLabel: "Cut temperature T* (K)",
+    idPrefix: "cut-range",
+    min: () => store.state.window.Tmin,
+    max: () => store.state.window.Tmax,
+    rangeStep: "any",
+    numberStep: "any",
+    format: (T) => T.toFixed(1),
+    spoken: formatTemperature,
+    read: () => store.state.cut,
+    apply: (T) => store.setCut(T),
   });
-
-  const sync = () => {
-    const { window, cut } = store.state;
-    range.min = String(window.Tmin);
-    range.max = String(window.Tmax);
-    range.value = String(cut);
-    range.setAttribute("aria-valuetext", formatTemperature(cut));
-    number.min = String(window.Tmin);
-    number.max = String(window.Tmax);
-    if (document.activeElement !== number) number.value = cut.toFixed(1);
-  };
-  sync();
-  store.subscribe(sync);
+  store.watch(["window", "cut"], input.sync);
 }
 
 /** The readout's heading: where the cut is, and that the positions are mole fractions of B. */
@@ -94,7 +70,7 @@ export function createMetastableToggle(container: HTMLElement, store: Store): vo
     eye.innerHTML = icon(shown ? EYE : EYE_OFF);
   };
   sync();
-  store.subscribe(sync);
+  store.watch(["showMetastable"], sync);
 }
 
 /** The Labels button's name for what it shows: "field names", "…and point names", "none". */
@@ -139,7 +115,7 @@ export function createLabelsToggle(container: HTMLElement, store: Store): void {
       "and temperatures, then those alone, then none";
   };
   sync();
-  store.subscribe(sync);
+  store.watch(["showFieldLabels", "showPointLabels"], sync);
 }
 
 /** One row of the readout: a field along the cut, from X_B `from` to `to`. */
@@ -157,7 +133,7 @@ export function readoutRows(state: Readonly<State>): ReadoutRow[] {
   const naming = state.diagram.naming;
   return state.atCut.map((f) => {
     const named = nameField(naming, f);
-    const [from, to] = named.kind === "single" ? named.X : [named.ends[0].X, named.ends[1].X];
+    const [from, to] = spanOf(named);
     // A line compound's field has no width.
     const where =
       from === to
@@ -209,15 +185,15 @@ export function createReadout(container: HTMLElement, store: Store): void {
 
   const syncInvariants = () => {
     const state = store.state;
-    if (state.mode === "dg") invariants.textContent = "";
+    if (!MODE_INFO[state.mode].readout.invariants) invariants.textContent = "";
     else if (!labelsWait(state)) invariants.textContent = invariantsReadout(state);
   };
 
   const sync = () => {
     const state = store.state;
-    const alpha = state.mode === "alpha";
-    heading.hidden = alpha;
-    list.hidden = alpha;
+    const noFields = !MODE_INFO[state.mode].readout.fields;
+    heading.hidden = noFields;
+    list.hidden = noFields;
     heading.textContent = readoutHeading(state);
     list.replaceChildren(
       ...readoutRows(state).map((row) => {
@@ -227,33 +203,13 @@ export function createReadout(container: HTMLElement, store: Store): void {
         return item;
       }),
     );
-    leverLine.hidden = !state.showLever;
-    leverLine.textContent = state.showLever
+    leverLine.hidden = !leverShown(state);
+    leverLine.textContent = leverShown(state)
       ? spokenName(leverSentence(leverOf(state)), state.diagram.naming.compound)
       : "";
   };
   sync();
   syncInvariants();
-  store.subscribe((state, prev) => {
-    if (
-      state.atCut !== prev.atCut ||
-      state.cut !== prev.cut ||
-      state.components !== prev.components ||
-      state.showLever !== prev.showLever ||
-      state.X0 !== prev.X0 ||
-      state.mode !== prev.mode
-    )
-      sync();
-    if (
-      state.diagram !== prev.diagram ||
-      state.mode !== prev.mode ||
-      state.alphaMoving !== prev.alphaMoving
-    )
-      syncInvariants();
-  });
-}
-
-let nextId = 0;
-function uniqueId(prefix: string): string {
-  return `${prefix}-${++nextId}`;
+  store.watch(["atCut", "cut", "components", "showLever", "X0", "mode"], sync);
+  store.watch(["diagram", "mode", "alpha.moving"], syncInvariants);
 }

@@ -4,7 +4,7 @@
 // Window legend. systemPanel.ts fills it and reads it.
 
 import type { Compound } from "../physics/gibbs";
-import type { Components } from "./state";
+import type { Components } from "../physics/diagram";
 import {
   COMPONENT_FIELDS,
   COMPONENT_NAME_MAX,
@@ -17,6 +17,7 @@ import {
   type FieldSpec,
 } from "./systemFields";
 import { NAME_MAX } from "./systemFile";
+import { uniqueId } from "./dom";
 
 /** The form's inputs, and the output of Δh beside each Δs. */
 export interface SystemForm {
@@ -43,8 +44,6 @@ const WIDTHS: readonly { width: Compound["width"]; label: string; title: string 
   { width: "line", label: "Line", title: "A line compound, with no composition range" },
   { width: "range", label: "Range", title: "A compound with a composition range" },
 ];
-
-let nextId = 0;
 
 /** Fills `form` with `apply`, the file `actions`, the Name field and the four fieldsets. */
 export function buildForm(
@@ -164,7 +163,8 @@ export function buildForm(
   widthRow.className = "width-row";
   const widthName = document.createElement("span");
   widthName.className = "field-name";
-  widthName.id = `compound-width-${++nextId}`;
+  widthName.id = uniqueId("compound-width");
+  const widthGroup = uniqueId("compoundWidth");
   widthName.textContent = "Width";
   const group = document.createElement("div");
   group.className = "segmented";
@@ -176,7 +176,7 @@ export function buildForm(
     option.title = title;
     const radio = document.createElement("input");
     radio.type = "radio";
-    radio.name = `compoundWidth-${nextId}`;
+    radio.name = widthGroup;
     radio.value = width;
     radio.setAttribute("aria-label", `Compound width: ${label}`);
     const text = document.createElement("span");

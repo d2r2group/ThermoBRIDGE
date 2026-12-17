@@ -16,7 +16,7 @@ import { invariantsOf, scanOf, SYSTEMS, temperatures, type TestSystem } from "./
 const AT_INVARIANT = 1e-3 + 1e-6;
 
 const CASES = SYSTEMS.map((s) => [s.id, s] as const);
-const runsOf = (sys: TestSystem) => spinodal(sys.params, sys.window, scanOf(sys));
+const runsOf = (sys: TestSystem) => spinodal(scanOf(sys));
 const alphaOf = (params: Params, phase: string) =>
   phase === LIQUID ? params.alphaL : params.alphaS;
 

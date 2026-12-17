@@ -1,5 +1,5 @@
-import { devices, type Page } from "@playwright/test";
-import { cutValue, expect, leverToggle, test, X0 } from "./fixtures";
+import { devices } from "@playwright/test";
+import { cutValue, expect, leverToggle, test, touchDrag, X0 } from "./fixtures";
 
 // A phone with a touch screen. The browser comes from the project, so the device's own browser
 // type is not taken over.
@@ -10,30 +10,6 @@ test.beforeEach(async ({ page }) => {
   await page.goto("./");
   await expect(page.locator(".phase-diagram svg")).toBeVisible();
 });
-
-/**
- * Drags one finger from (x, y) by (dx, dy), in `steps` moves, through real touch events. The finger
- * holds still before it lifts, so the drag does not end in a fling (as in pTerrain's tests).
- */
-async function touchDrag(page: Page, x: number, y: number, dy: number, steps = 6, dx = 0) {
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", t: number) =>
-    cdp.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: type === "touchEnd" ? [] : [{ x: x + dx * t, y: y + dy * t, id: 1 }],
-    });
-  await touch("touchStart", 0);
-  for (let k = 1; k <= steps; k++) await touch("touchMove", k / steps);
-  // Chromium takes a pointer as stopped once it has not moved for 40 ms. Each move is dispatched
-  // before `send` returns, so the page's clock now is no earlier than the last move.
-  const lastMove = await page.evaluate(() => performance.now());
-  await expect
-    .poll(() => page.evaluate((t) => performance.now() - t, lastMove), { intervals: [20] })
-    .toBeGreaterThan(40);
-  await touch("touchMove", 1);
-  await touch("touchEnd", 1);
-  await cdp.detach();
-}
 
 test("the main row sits under the logo, the cut input below the plots, and nothing scrolls sideways", async ({
   page,
@@ -85,7 +61,7 @@ test("a finger drags the cut line without scrolling the page", async ({ page }) 
   const box = (await page.locator(".cut-line").boundingBox())!;
   const x = box.x + box.width / 3;
   const y = box.y + box.height / 2;
-  await touchDrag(page, x, y + 10, -30);
+  await touchDrag(page, x, y + 10, 0, -30, { hold: true });
   expect(await cutValue(page)).toBeGreaterThan(before);
   const moved = (await page.locator(".cut-line").boundingBox())!;
   expect(moved.y + moved.height / 2).toBeCloseTo(y - 30, 0);
@@ -100,7 +76,9 @@ test("a finger drags the lever knob along the cut without moving the cut", async
   const cut = await cutValue(page);
   const frame = (await page.locator(".phase-diagram .frame").boundingBox())!;
   const box = (await page.locator(".lever-knob-dot").boundingBox())!;
-  await touchDrag(page, box.x + box.width / 2, box.y + box.height / 2, 0, 6, 0.2 * frame.width);
+  await touchDrag(page, box.x + box.width / 2, box.y + box.height / 2, 0.2 * frame.width, 0, {
+    hold: true,
+  });
   expect(await X0(page)).toBeCloseTo(0.7, 2);
   expect(await cutValue(page)).toBe(cut);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);

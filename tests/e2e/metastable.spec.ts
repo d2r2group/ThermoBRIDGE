@@ -161,3 +161,33 @@ test("the labels are placed again for a new system and a new plot size", async (
   await setWidth(page, 420);
   await expect.poll(placed).not.toEqual(at);
 });
+
+test("Play's frames leave the Metastable button's icon alone; the toggle redraws it", async ({
+  page,
+}) => {
+  await page.goto("./#h;P,1500,0.3");
+  await expect(page.locator("#app")).toHaveAttribute("data-mode", "cool");
+  const eye = page.locator(".metastable-toggle .eye");
+  await expect(eye).toBeVisible();
+  // Counts each replacement of the icon's markup.
+  await eye.evaluate((el) => {
+    const w = window as unknown as { eyeSyncs: number };
+    w.eyeSyncs = 0;
+    new MutationObserver((records) => (w.eyeSyncs += records.length)).observe(el, {
+      childList: true,
+    });
+  });
+  const syncs = () => page.evaluate(() => (window as unknown as { eyeSyncs: number }).eyeSyncs);
+  const knob = page.locator(".path-knob");
+  const T = async () => Number(await knob.getAttribute("aria-valuenow"));
+  // Play moves the cut at every frame, here for 100 K of the 1200 K path.
+  await page.locator(".cooling-play").click();
+  await expect.poll(T).toBeLessThan(1400);
+  await page.getByRole("button", { name: "Pause" }).click();
+  // And a key on the cooling point moves it once more.
+  await knob.focus();
+  await page.keyboard.press("ArrowDown");
+  expect(await syncs()).toBe(0);
+  await page.getByRole("button", { name: "Metastable" }).click();
+  await expect.poll(syncs).toBeGreaterThan(0);
+});

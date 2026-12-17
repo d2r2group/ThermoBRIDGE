@@ -8,7 +8,7 @@ import { binodal, type Field, type TieField } from "../src/physics/hull";
 import { preset } from "../src/physics/presets";
 import { fieldsAt } from "../src/physics/cut";
 import { mixtureG } from "../src/physics/slice";
-import { x0AfterKey } from "../src/ui/diagram/leverLayer";
+import { x0AfterKey } from "../src/ui/cutDrag";
 import { leverArms, leverOf, leverRows, leverSentence, percents } from "../src/ui/leverText";
 import { Store } from "../src/ui/state";
 import {
@@ -39,14 +39,14 @@ describe("lever", () => {
           const l = lever(X0, fields, naming);
           expect(l.X0).toBe(X0);
           if (l.kind === "single") {
-            expect(l.phases[0].fraction).toBe(1);
+            expect(l.phases[0].f).toBe(1);
             expect(l.phases[0].X).toBe(X0);
           } else if (l.kind === "tie") {
             const [p, q] = l.phases;
-            expect(p.fraction! + q.fraction!).toBeCloseTo(1, 12);
-            expect(p.fraction! * p.X + q.fraction! * q.X).toBeCloseTo(X0, 12);
-            expect(p.fraction!).toBeGreaterThanOrEqual(0);
-            expect(q.fraction!).toBeGreaterThanOrEqual(0);
+            expect(p.f + q.f).toBeCloseTo(1, 12);
+            expect(p.f * p.X + q.f * q.X).toBeCloseTo(X0, 12);
+            expect(p.f).toBeGreaterThanOrEqual(0);
+            expect(q.f).toBeGreaterThanOrEqual(0);
           }
           const gMix = mixtureG(sys.params, T, X0, l.phases);
           expect(gMix).toBeCloseTo(envelopeAt(sys.params, T, fields, X0), 9);
@@ -63,11 +63,15 @@ describe("lever", () => {
     const left = at(X1);
     const right = at(X2);
     expect(left.kind).toBe("tie");
-    expect(left.phases.map((p) => p.fraction)).toEqual([1, 0]);
-    expect(right.phases.map((p) => p.fraction)).toEqual([0, 1]);
+    expect(left.phases.map((p) => ("f" in p ? p.f : null))).toEqual([1, 0]);
+    expect(right.phases.map((p) => ("f" in p ? p.f : null))).toEqual([0, 1]);
     // Just inside, nearly all of the near phase; just outside, one phase.
-    expect(at(X1 + 1e-9).phases[0].fraction).toBeCloseTo(1, 6);
-    expect(at(X2 - 1e-9).phases[1]?.fraction).toBeCloseTo(1, 6);
+    const share = (X: number, k: number) => {
+      const p = at(X).phases[k];
+      return p && "f" in p ? p.f : null;
+    };
+    expect(share(X1 + 1e-9, 0)).toBeCloseTo(1, 6);
+    expect(share(X2 - 1e-9, 1)).toBeCloseTo(1, 6);
     expect(at(X1 - 1e-6).kind).toBe("single");
     expect(at(X2 + 1e-6).kind).toBe("single");
   });
@@ -93,7 +97,7 @@ describe("lever", () => {
           const l = lever(X0, fields, naming);
           expect(l.kind, `${sys.id} ${inv.kind} at ${X0}`).toBe("invariant");
           expect(l.phases.map((p) => p.X)).toEqual([p1!.X, p2!.X, p3!.X]);
-          expect(l.phases.every((p) => p.fraction === null)).toBe(true);
+          expect(l.phases.every((p) => !("f" in p))).toBe(true);
         }
         // Outside the invariant's line, an ordinary field.
         if (p1!.X > 1e-3) expect(lever(0, fields, naming).kind).toBe("single");
@@ -125,7 +129,7 @@ describe("the lever's text", () => {
     expect(arms[1]!.to).toBe(beta.X);
     expect(arms[1]!.text).toMatch(/^L \d+\u00a0%$/);
     const share = (text: string) => Number(text.match(/(\d+)/)![1]);
-    expect(share(arms[0]!.text) / 100).toBeCloseTo(beta.fraction!, 2);
+    expect(share(arms[0]!.text) / 100).toBeCloseTo(beta.f, 2);
     expect(share(arms[0]!.text) + share(arms[1]!.text)).toBe(100);
   });
 

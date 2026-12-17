@@ -2,7 +2,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, leverToggle, test } from "./fixtures";
+import { expect, leverToggle, setWidth, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./");
@@ -53,6 +53,9 @@ test("it opens a modal overlay that summarizes the app and explains each control
     "Line Compound",
     "Compound sliders",
     "Pad or sliders",
+    "X₀ slider",
+    "Play",
+    "Restart",
     "Export TDB and Export figure(s)",
     "Parameters",
     "Add compound",
@@ -64,6 +67,24 @@ test("it opens a modal overlay that summarizes the app and explains each control
   for (const key of await dialog(page).locator(".about-key").all())
     expect(await key.evaluate((el) => el.childElementCount)).toBeGreaterThan(0);
   expect(await dialog(page).locator("dd").count()).toBe(names.length);
+});
+
+test("a control missing from the page leaves its key empty and the overlay opens", async ({
+  page,
+}) => {
+  const warnings: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "warning") warnings.push(msg.text());
+  });
+  await page.locator(".model-details-button").evaluate((el) => el.remove());
+  await openButton(page).click();
+  await expect(dialog(page)).toBeVisible();
+  expect(await dialog(page).evaluate((el) => (el as HTMLDialogElement).open)).toBe(true);
+  // Its key is empty; the others hold their copies.
+  const key = dialog(page).locator('.about-key[data-selector=".model-details-button"]');
+  expect(await key.evaluate((el) => el.childElementCount)).toBe(0);
+  await expect(dialog(page).locator(".about-key .lever-toggle")).toHaveCount(1);
+  expect(warnings).toEqual(["ThermoBRIDGE: the About overlay found no .model-details-button"]);
 });
 
 test("the copies look like the controls, show their state and do nothing", async ({ page }) => {
@@ -94,8 +115,38 @@ test("the copies look like the controls, show their state and do nothing", async
   await expect(page.locator("header .lever-toggle")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the export row's copy fills its key, the two buttons side by side", async ({ page }) => {
+  await openButton(page).click();
+  const key = dialog(page).locator(".about-key:has(> .export-row)");
+  const width = (await key.boundingBox())!.width;
+  const buttons = key.locator(".btn");
+  const tdb = (await buttons.nth(0).boundingBox())!;
+  const figure = (await buttons.nth(1).boundingBox())!;
+  expect(tdb.height).toBe(44);
+  expect(figure.height).toBe(44);
+  expect(figure.x).toBeGreaterThanOrEqual(tdb.x + tdb.width);
+  expect(tdb.width + figure.width).toBeGreaterThan(width * 0.9);
+});
+
+test("the Play and Restart copies centre their icon on the label, as on the page", async ({
+  page,
+}) => {
+  await openButton(page).click();
+  for (const sel of [".cooling-play", ".cooling-restart"]) {
+    const [icon, button] = await dialog(page)
+      .locator(`.about-key ${sel}`)
+      .evaluate((el) =>
+        [el.querySelector(".icon")!, el].map((e) => {
+          const r = e.getBoundingClientRect();
+          return r.y + r.height / 2;
+        }),
+      );
+    expect(Math.abs(icon! - button!), sel).toBeLessThan(1);
+  }
+});
+
 test("only its body scrolls, not the dialog around it", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
+  await setWidth(page, 1280, 600);
   await openButton(page).click();
   const about = page.locator(".about");
   expect(await about.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
@@ -111,7 +162,7 @@ test("Esc closes it and returns focus to the info button", async ({ page }) => {
 });
 
 test("on a phone it causes no sideways scroll", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
+  await setWidth(page, 375, 800);
   await openButton(page).click();
   await expect(dialog(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
@@ -126,12 +177,12 @@ test("it shows copies of the mode toggle, the α pad, the lock, the sliders and 
   await openButton(page).click();
   const copy = (sel: string) => dialog(page).locator(`.about-key ${sel}`);
   // The toggle's copy shows the α mode, and leaves the page's toggle as it was.
-  await expect(copy(".mode-toggle input")).toHaveCount(2);
+  await expect(copy(".mode-toggle input")).toHaveCount(3);
   expect(
     await copy(".mode-toggle input").evaluateAll((els) =>
       els.map((el) => (el as HTMLInputElement).checked),
     ),
-  ).toEqual([false, true]);
+  ).toEqual([false, true, false]);
   await expect(page.locator("header .mode-toggle input[value=alpha]")).toBeChecked();
   // The pad's copy is scaled to the key, with the knob and the seven grid presets.
   const pad = copy(".alpha-pad svg");

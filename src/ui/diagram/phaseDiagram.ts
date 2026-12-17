@@ -3,9 +3,11 @@
 // the plot size, and the subscription that redraws what a change touches. The layers draw
 // themselves: the field fills and labels (fieldsLayer.ts), the lines (linesLayer.ts), the
 // marked points' names (pointLabels.ts), the cut (cutLayer.ts), the lever rule
-// (leverLayer.ts) and the α mode's caption (alphaCaption.ts).
+// (leverLayer.ts), the cooling mode's path (pathLayer.ts) and the α mode's caption
+// (alphaCaption.ts).
 
-import { axisBottom, axisLeft, scaleLinear, select } from "d3";
+import { MODE_INFO } from "../modes";
+import { axisBottom, scaleLinear, select } from "d3";
 import { AXIS_LABELS, setAxisLabel } from "../axisLabels";
 import {
   CUT_KNOB_R,
@@ -13,15 +15,16 @@ import {
   frameTopRight,
   LEVER_KNOB_R,
   MARGIN,
-  TICK_SPACING,
   X_LABEL_INSET,
   xOf,
   xTicks,
   type PlotSize,
 } from "../geometry";
-import { attachPanel, fitSvg, placeYLabel } from "../panel";
+import { drawYAxis, placeYLabel } from "../axes";
+import { attachPanel, fitSvg } from "../panel";
 import { RESIZE_MS, throttle } from "../schedule";
-import { labelsWait, type State, type Store } from "../state";
+import { changed, labelsWait, type State, type Store, type WatchKey } from "../state";
+import { onResolutionChange } from "../dom";
 import { onThemeChange } from "../theme";
 import { createAlphaCaption } from "./alphaCaption";
 import type { Box } from "../fieldLabels";
@@ -30,6 +33,7 @@ import { createFieldsLayer } from "./fieldsLayer";
 import { drawPointLabels } from "./pointLabels";
 import { createLeverLayer } from "./leverLayer";
 import { drawLines } from "./linesLayer";
+import { createPathLayer } from "./pathLayer";
 
 /**
  * A plot as a figure export (plan §9 phases 20–21) sees it: its SVG, and a redraw from a state
@@ -42,9 +46,11 @@ export interface PlotHandle {
   draw(state: Readonly<State>, size?: PlotSize): void;
 }
 
+/** The diagram's name in each mode. */
+
 /** Builds the diagram inside `container` and keeps it in sync with `store`. */
 export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHandle {
-  const root = select(container).classed("phase-diagram", true);
+  const root = select(container).classed("plot phase-diagram", true);
   const canvas = root.append("canvas").attr("class", "regions").attr("aria-hidden", "true");
   // A group, not an image: the children of role="img" are presentational, which would hide the
   // two sliders (the cut's handle and the lever's knob). Every other layer is aria-hidden.
@@ -82,6 +88,8 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
   const metastableGuides = layer("guides");
   const guides = layer("guides");
   const cutGroup = plot.append("g").attr("class", "cut");
+  // The cooling mode's vertical line at X₀ (plan §9 phase 23), under the lever's tie line.
+  const pathGroup = plot.append("g").attr("class", "cooling-path");
   // The lever rule (plan §4 item 7), over the cut; its knob is in a layer of its own at the top.
   const leverGroup = plot.append("g").attr("class", "lever");
   // The α mode's values, where the lever's summary line would be.
@@ -93,6 +101,9 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
   const handleGroup = plot.append("g").attr("class", "cut-handle-layer");
   // The lever's knob over the cut's handle, so that it takes the pointer first.
   const leverKnobGroup = plot.append("g").attr("class", "lever-knob-layer");
+  // The cooling point's knob, and X₀'s triangle under the X axis, at the top.
+  const pathKnobGroup = plot.append("g").attr("class", "path-knob-layer");
+  const x0HandleGroup = plot.append("g").attr("class", "x0-handle-layer");
 
   /** The plot size the container last gave, and the one the diagram last drew at. */
   let observed: PlotSize = { width: 0, height: 0 };
@@ -116,13 +127,22 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
     getSize,
   );
   const drawCaption = createAlphaCaption(captionLayer);
+  const drawPath = createPathLayer(
+    pathGroup,
+    pathKnobGroup,
+    x0HandleGroup,
+    svgNode,
+    store,
+    getSize,
+  );
   const drawLeverKnob = createLeverLayer(leverGroup, leverKnobGroup, svgNode, store, getSize);
   /**
-   * Draws the lever rule, and hides the cut's handle while the lever's knob overlaps it at the
-   * cut's right end (styles/plots.css), until the knob moves away.
+   * Draws the lever rule and the cooling mode's path, and hides the cut's handle while the lever's
+   * knob overlaps it at the cut's right end (styles/diagram.css), until the knob moves away.
    */
   const drawLever = (state: Readonly<State>, size: PlotSize) => {
     drawLeverKnob(state, size);
+    drawPath(state, size);
     const covered = state.showLever && size.width - xOf(state.X0, size) < CUT_KNOB_R + LEVER_KNOB_R;
     handleGroup.classed("covered", covered);
   };
@@ -132,18 +152,14 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
     const y = scaleLinear().domain([window.Tmin, window.Tmax]).range([size.height, 0]);
     xAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top + size.height})`);
     // Tick marks only: the slice panel's top axis right under this one carries the numbers, so
-    // the row under the diagram is left to the bold values (plan §4 item 1). The α mode has
-    // neither, so the numbers go here (§9 phase 16).
+    // the row under the diagram is left to the bold values (plan §4 item 1). The α and cooling
+    // modes have neither, so the numbers go here (§9 phases 16 and 23).
     const ticks = fixedOffset(axisBottom(x), exporting)
       .tickValues(xTicks(size.width))
       .tickSizeOuter(0);
-    xAxis.call(mode === "alpha" ? ticks : ticks.tickFormat(() => ""));
-    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`).call(
-      fixedOffset(axisLeft(y), exporting)
-        .ticks(Math.floor(size.height / TICK_SPACING))
-        .tickFormat((v) => String(v))
-        .tickSizeOuter(0),
-    );
+    xAxis.call(MODE_INFO[mode].hasSlice ? ticks.tickFormat(() => "") : ticks);
+    yAxis.attr("transform", `translate(${MARGIN.left},${MARGIN.top})`);
+    drawYAxis(yAxis.node()!, y, size.height, { exporting, labels: "plain" });
     const labelY = MARGIN.top + size.height + MARGIN.bottom - X_LABEL_INSET;
     xLabel.attr("x", MARGIN.left + size.width / 2).attr("y", labelY);
     setAxisLabel(xLabel.node() as SVGTextElement, AXIS_LABELS.X);
@@ -154,7 +170,7 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
       .attr("y", labelY)
       .text(components.B);
     setAxisLabel(yLabel.node() as SVGTextElement, AXIS_LABELS.T);
-    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN);
+    placeYLabel(yLabel.node()!, yAxis.node()!, size.height, MARGIN, "plots");
     values.attr("transform", `translate(${MARGIN.left},${MARGIN.top + size.height})`);
   };
 
@@ -184,10 +200,7 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
   const drawAll = (state: Readonly<State> = store.state, at?: PlotSize) => {
     size = at ?? observed;
     exporting = at !== undefined;
-    svg.attr(
-      "aria-label",
-      state.mode === "alpha" ? "T-X phase diagram" : "T-X phase diagram with a horizontal cut",
-    );
+    svg.attr("aria-label", MODE_INFO[state.mode].diagramLabel);
     fitSvg(svgNode, size, MARGIN);
     frame.attr("d", frameTopRight(size));
     if (!exporting) fields.paint(state, size);
@@ -199,30 +212,18 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
     drawLever(state, size);
   };
 
-  store.subscribe((state, prev) => {
+  // Each part redraws for its own keys, so that one patch that changes two of them redraws both
+  // (B20); `drawAll` redraws every part.
+  const ALL: WatchKey[] = ["diagram", "components", "mode"];
+  const LABELLED: WatchKey[] = ["alpha.moving", "showFieldLabels", "showPointLabels"];
+  const CUT: WatchKey[] = ["cut", "atCut", "metastableAtCut"];
+  const LEVER: WatchKey[] = [...CUT, "X0", "showLever", "cool.path"];
+  store.watch([...ALL, ...LABELLED, ...LEVER], (state, prev) => {
     if (size.width === 0) return;
-    if (
-      state.diagram !== prev.diagram ||
-      state.components !== prev.components ||
-      state.mode !== prev.mode
-    )
-      drawAll();
-    else if (
-      state.alphaMoving !== prev.alphaMoving ||
-      state.showFieldLabels !== prev.showFieldLabels ||
-      state.showPointLabels !== prev.showPointLabels
-    )
-      drawLabelled(state);
-    else if (
-      state.cut !== prev.cut ||
-      state.atCut !== prev.atCut ||
-      state.metastableAtCut !== prev.metastableAtCut
-    ) {
-      drawCut(state, size);
-      drawLever(state, size);
-    } else if (state.X0 !== prev.X0 || state.showLever !== prev.showLever) {
-      drawLever(state, size);
-    }
+    if (changed(state, prev, ALL)) return drawAll();
+    if (changed(state, prev, LABELLED)) drawLabelled(state);
+    if (changed(state, prev, CUT)) drawCut(state, size);
+    if (changed(state, prev, LEVER)) drawLever(state, size);
   });
 
   // While the window is being resized, the raster and the labels are redone at most every
@@ -233,10 +234,13 @@ export function createPhaseDiagram(container: HTMLElement, store: Store): PlotHa
     redraw();
   });
 
-  // The region colours come from CSS, so a theme change repaints the bitmap.
-  onThemeChange(() => {
+  // The region colours come from CSS, so a theme change repaints the bitmap; so does a change of
+  // screen density, which sets its resolution.
+  const repaint = () => {
     if (size.width > 0) fields.paint(store.state, size);
-  });
+  };
+  onThemeChange(repaint);
+  onResolutionChange(repaint);
 
   // The bold values, the field labels, the points' names and both plots' Y-axis labels
   // are placed from their measured text, so once Lato has loaded (it swaps in for a fallback font)

@@ -8,6 +8,7 @@ import {
   field,
   handle,
   menu,
+  openPanel,
   setWidth,
   test,
   warning,
@@ -25,11 +26,6 @@ test.beforeEach(async ({ page }) => {
   await page.goto("./");
   await expect(page.locator(".phase-diagram svg")).toBeVisible();
 });
-
-async function openPanel(page: Page) {
-  await page.locator(".parameters summary").click();
-  await expect(field(page, "alphaL")).toBeVisible();
-}
 
 /** Types `text` into a parameter field and applies it with Enter. */
 async function setField(page: Page, name: string, text: string) {
@@ -190,7 +186,7 @@ test("the fieldsets keep each row on one line at their least width, three abreas
   // Under the plots in a 900 px window, Solutions, Components and Compound sit side by side, and
   // Window right under Solutions.
   await page.goto("./");
-  await page.setViewportSize({ width: 900, height: 700 });
+  await setWidth(page, 900, 700);
   await openPanel(page);
   const sets = await page.locator(".parameters fieldset").evaluateAll((els) =>
     els.map((el) => ({
@@ -207,7 +203,7 @@ test("the fieldsets keep each row on one line at their least width, three abreas
   expect(window!.top - solutions!.bottom).toBeCloseTo(8, 0);
 
   // All four side by side once the panel holds four columns: under full-size plots, 1100 px wide.
-  await page.setViewportSize({ width: 1100, height: 960 });
+  await setWidth(page, 1100, 960);
   const wide = await page
     .locator(".parameters fieldset")
     .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
@@ -217,7 +213,7 @@ test("the fieldsets keep each row on one line at their least width, three abreas
 test("in two columns, Window follows Solutions on the left, Components and Compound the right", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 700, height: 700 });
+  await setWidth(page, 700, 700);
   await openPanel(page);
   const box = (name: string) =>
     page
@@ -255,7 +251,7 @@ test("Custom scrolls to the Parameters panel only where it sits under the plots"
     [900, true],
     [375, true],
   ] as const) {
-    await page.setViewportSize({ width, height: 700 });
+    await setWidth(page, width, 700);
     await page.goto("./");
     await expect(page.locator(".phase-diagram svg")).toBeVisible();
     await expect(details).not.toHaveAttribute("open");

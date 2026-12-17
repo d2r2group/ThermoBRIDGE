@@ -1,9 +1,19 @@
 // The lever rule as text (plan §4 items 4 and 7): the lever at the cut for a state, the side
 // column's rows, the screen-reader line and the arm labels on the diagram. No DOM here.
 
+import { MODE_INFO } from "./modes";
 import { lever, type Lever } from "../physics/lever";
 import { formatComposition, pct } from "./format";
 import type { State } from "./state";
+
+/**
+ * Whether the lever rule is drawn: while the Lever toggle is on in the Δg^M mode, and always in the
+ * cooling mode (plan §9 phase 23), never in the α mode.
+ */
+export const leverShown = (state: Readonly<State>) => {
+  const { lever } = MODE_INFO[state.mode];
+  return lever === "always" || (lever === "toggle" && state.showLever);
+};
 
 /** The lever rule at the cut for this state. */
 export function leverOf(state: Readonly<State>): Lever {
@@ -33,7 +43,7 @@ export function leverRows(l: Lever): LeverRow[] {
   if (l.kind === "invariant") {
     return l.phases.map((p) => ({ name: p.name, X: formatComposition(p.X), share: null }));
   }
-  const shares = percents(l.phases[0].fraction!);
+  const shares = percents(l.phases[0].f);
   return l.phases.map((p, k) => ({
     name: p.name,
     X: formatComposition(p.X),
@@ -67,7 +77,7 @@ export interface LeverArm {
 export function leverArms(l: Lever): LeverArm[] {
   if (l.kind !== "tie") return [];
   const [p, q] = l.phases;
-  const [sp, sq] = percents(p.fraction!);
+  const [sp, sq] = percents(p.f);
   return [
     { from: l.X0, to: p.X, text: `${q.name} ${pct(sq)}` },
     { from: l.X0, to: q.X, text: `${p.name} ${pct(sp)}` },

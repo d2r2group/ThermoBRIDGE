@@ -1,5 +1,14 @@
 import type { Locator } from "@playwright/test";
-import { centresX, diagram, expect, plotArea, setCut, slicePanel, test } from "./fixtures";
+import {
+  centresX,
+  diagram,
+  expect,
+  plotArea,
+  setCut,
+  setWidth,
+  slicePanel,
+  test,
+} from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./");
@@ -154,7 +163,7 @@ for (const [width, height] of [
   test(`in a ${width} × ${height} window, with the column under the plots, both plots still fit its height`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height });
+    await setWidth(page, width, height);
     const bottom = async () => {
       const box = (await slicePanel(page).locator("svg").boundingBox())!;
       return box.y + box.height;
@@ -177,7 +186,7 @@ test("where the height-fitted plots leave 19rem beside them, the column moves th
     return column.x >= plots.x + plots.width && column.y < plots.y + plots.height;
   };
   // About 868 px of page: about 498 px of plots, the gap and the 19rem column fit in one row.
-  await page.setViewportSize({ width: 900, height: 600 });
+  await setWidth(page, 900, 600);
   await expect.poll(beside).toBe(true);
   const [plots, column] = [await box(".plots"), await box(".controls")];
   // The column's least width, 19rem, in px.
@@ -192,7 +201,7 @@ test("where the height-fitted plots leave 19rem beside them, the column moves th
   const padding = plots.x + (900 - (column.x + column.width));
   const row = padding + plots.width + gap + least;
   // A few pixels less, and it wraps under them.
-  await page.setViewportSize({ width: Math.round(row) - 4, height: 600 });
+  await setWidth(page, Math.round(row) - 4, 600);
   await expect.poll(beside).toBe(false);
   expect((await box(".controls")).y).toBeGreaterThan((await box(".slice-panel")).y);
 });
@@ -201,7 +210,7 @@ test("on a landscape tablet the plots narrow to fit the window's height, the col
   page,
 }) => {
   // An iPad Air in landscape, below Safari's toolbar.
-  await page.setViewportSize({ width: 1180, height: 746 });
+  await setWidth(page, 1180, 746);
   const bottom = async () => {
     const box = (await slicePanel(page).locator("svg").boundingBox())!;
     return box.y + box.height;

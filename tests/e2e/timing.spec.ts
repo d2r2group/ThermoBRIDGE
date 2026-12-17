@@ -15,7 +15,8 @@
 import type { Page } from "@playwright/test";
 import type { Params } from "../../src/physics/gibbs";
 import type { createAlphaDrag } from "../../src/ui/alphaDrag";
-import type { computeDiagram, Store } from "../../src/ui/state";
+import type { Store } from "../../src/ui/state";
+import type { computeDiagram } from "../../src/physics/diagram";
 import { ALPHA_COMPOUND } from "../../src/ui/alphaPoint";
 import { dragPath } from "../dragPath";
 import { test } from "./fixtures";

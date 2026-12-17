@@ -6,7 +6,8 @@
 
 import { compoundName } from "../physics/fields";
 import { PANELS, PRESETS, type Preset, type PresetId } from "../physics/presets";
-import { greyInAlpha } from "./buttons";
+import { greyIn } from "./buttons";
+import { MODE_INFO } from "./modes";
 import { signed } from "./format";
 import type { Store } from "./state";
 import { matchPreset } from "./systemFields";
@@ -80,7 +81,7 @@ export function createSystemMenu(container: HTMLElement, store: Store, onCustom:
     customOption.text = id || mode === "alpha" ? CUSTOM_NAME : name;
     select.value = id ?? CUSTOM;
     showLabel();
-    greyInAlpha(select, root, "Choose a preset system", mode === "alpha");
+    greyIn(select, root, "Choose a preset system", MODE_INFO[mode].greyed.system);
   };
   sync();
 
@@ -91,14 +92,5 @@ export function createSystemMenu(container: HTMLElement, store: Store, onCustom:
     sync();
   });
   // Every applied system, a preset or an edit, recomputes the diagram.
-  store.subscribe((state, prev) => {
-    if (
-      state.diagram !== prev.diagram ||
-      state.components !== prev.components ||
-      state.name !== prev.name ||
-      state.mode !== prev.mode
-    ) {
-      sync();
-    }
-  });
+  store.watch(["diagram", "components", "name", "mode"], sync);
 }

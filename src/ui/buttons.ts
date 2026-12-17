@@ -1,5 +1,6 @@
 // The labelled icon buttons of the Parameters panel, the export row and the main row (Import,
-// Export, Export TDB, Export figure(s), Share), and the greying out of a control that the α mode does not use.
+// Export, Export TDB, Export figure(s), Share), and the greying out of a control that a mode does
+// not use.
 
 import { icon } from "./icons";
 
@@ -11,25 +12,41 @@ export function setLabel(button: HTMLButtonElement, body: string, text: string):
   button.append(label);
 }
 
+/**
+ * A `btn` button of class `cls` with an icon, the text label that names it (`setLabel`) and
+ * `title` as its tooltip.
+ */
+export function labelledButton(
+  cls: string,
+  body: string,
+  text: string,
+  title: string,
+): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `btn ${cls}`;
+  setLabel(button, body, text);
+  button.title = title;
+  return button;
+}
+
 /** Logs a failure of an async listener, whose returned promise the browser drops. */
 export function report(err: unknown): void {
   console.error("ThermoBRIDGE:", err);
 }
 
 /**
- * The tooltip of a control that the α mode greys out (plan §9 phase 16), on an element around it:
- * a disabled control gets no pointer events, so its own `title` does not show in every browser.
+ * Greys out `control` where the mode gives a reason `why`, with that tooltip on `wrapper` (a
+ * disabled control gets no pointer events, so its own `title` does not show in every browser), and
+ * gives it `title` otherwise (plan §9 phases 16 and 23, modes.ts `greyed`).
  */
-export const NOT_IN_ALPHA = "Not used in the α mode";
-
-/** Greys out `control` in the α mode, with NOT_IN_ALPHA on `wrapper` and `title` otherwise. */
-export function greyInAlpha(
+export function greyIn(
   control: HTMLButtonElement | HTMLSelectElement,
   wrapper: HTMLElement,
   title: string,
-  alpha: boolean,
+  why: string | undefined,
 ): void {
-  control.disabled = alpha;
-  control.title = alpha ? "" : title;
-  wrapper.title = alpha ? NOT_IN_ALPHA : "";
+  control.disabled = why !== undefined;
+  control.title = why === undefined ? title : "";
+  wrapper.title = why ?? "";
 }

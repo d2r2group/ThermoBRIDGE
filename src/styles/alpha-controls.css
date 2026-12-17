@@ -1,0 +1,416 @@
+/* The α box's controls (plan §9 phases 17–19): the T_m,B and compound sliders, upright, flat or
+   in the pad's place behind the view switch, the lock row with *Line Compound* and the warning,
+   and the α and T_m,B fields. After alpha.css, whose box they lay out in. */
+
+/* The α box's sliders, T_m,B's and the compound's (§9 phases 17 and 19): a label, the vertical
+   range input with its value beside the thumb, and under T_m,B's, T_m,A. The thumb's centre runs
+   from half its 16 px above the track's bottom to half below its top, so the value follows it
+   through --f, the slider's fraction. */
+.alpha-slider {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.25rem;
+  min-height: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.tmb-input {
+  grid-area: 2 / 2;
+}
+
+.alpha-slider sub {
+  font-size: 0.8em;
+}
+
+.slider-track {
+  position: relative;
+  min-height: 0;
+  padding-right: 3rem;
+}
+
+.slider-track input[type="range"] {
+  display: block;
+  width: 44px;
+  height: 100%;
+  margin: 0;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  accent-color: var(--fg);
+  touch-action: none;
+}
+
+.slider-track output {
+  position: absolute;
+  top: calc((1 - var(--f, 0.5)) * (100% - 16px) + 8px);
+  left: 48px;
+  transform: translateY(-50%);
+  font-size: var(--plot-font-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.tmb-note {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* T_m,B's value sits right above its track, not beside the thumb, which saves the column 3 rem. */
+.tmb-input .slider-track {
+  padding: 1.25rem 0 0;
+}
+
+.tmb-input .slider-track output {
+  top: 0;
+  left: 0;
+  width: 44px;
+  text-align: center;
+  transform: none;
+}
+
+/* The compound's three sliders in the box's empty column, shown while *Line Compound* is ticked.
+   Their labels share a row, so the three tracks start level. */
+.alpha-compound {
+  grid-area: 2 / 3;
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  min-height: 0;
+}
+
+.alpha-box .alpha-compound[hidden] {
+  display: none;
+}
+
+.alpha-compound .alpha-slider {
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+}
+
+.alpha-compound .slider-track {
+  padding-right: 2.25rem;
+}
+
+/* Where the empty column is too narrow for three upright sliders (between a phone and a desktop),
+   they lie flat, one under the other, each a 44 px row with its label left of it, without the
+   unit, and its value above the thumb. Narrower still (a phone), see `.compound-swap` below. */
+.compound-flat .alpha-compound {
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: repeat(3, 44px);
+  row-gap: 4px;
+  column-gap: 0.4rem;
+  align-content: start;
+}
+
+.compound-flat .alpha-compound .alpha-slider {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  grid-template-columns: subgrid;
+  grid-template-rows: none;
+  align-items: center;
+}
+
+.compound-flat .alpha-compound .unit {
+  display: none;
+}
+
+.compound-flat .alpha-compound .slider-track {
+  height: 44px;
+  padding: 0;
+}
+
+.compound-flat .alpha-compound input[type="range"] {
+  width: 100%;
+  height: 44px;
+  writing-mode: horizontal-tb;
+  direction: ltr;
+}
+
+.compound-flat .alpha-compound output {
+  top: 0;
+  left: calc(var(--f, 0.5) * (100% - 16px) + 8px);
+  transform: translateX(-50%);
+}
+
+/* Above the pad, on the box's columns: the lock over the pad; over the empty column, right of the
+   T_m,B slider, *Line Compound*, then the warning. */
+.alpha-lock-row {
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+}
+
+.alpha-lock-row .alpha-row-right {
+  grid-column: 3 / -1;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+
+:is(.alpha-lock, .alpha-add-compound) {
+  display: inline-flex;
+  flex: none;
+  min-width: 0;
+  gap: 0.4rem;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+:is(.alpha-lock, .alpha-add-compound) input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--selected);
+}
+
+.alpha-warning {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  color: var(--warning);
+}
+
+/* Where the empty column is too narrow for *Line Compound* (a phone), it starts over the T_m,B
+   slider instead (alphaPad.ts `ROW_LABEL_MIN`). */
+.row-from-tmb .alpha-lock-row .alpha-row-right {
+  grid-column: 2 / -1;
+}
+
+/* Where it leaves the warning no room beside it, the warning lies over the pad's foot instead
+   (alphaPad.ts `ROW_WARNING_MIN`). */
+.narrow-row .alpha-warning {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  width: var(--pad);
+  padding: 0 4px;
+  font-size: 0.75rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.narrow-row .alpha-warning:not(:empty) {
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+}
+
+/* On a phone the box holds the sliders neither upright nor flat beside the pad: they stand upright
+   in the pad's place, 44 px each, their values above them and without units (the side column's
+   fields give them), and a switch in the empty column shows the pad or them (alphaPad.ts). */
+.alpha-view {
+  display: none;
+}
+
+.compound-swap .alpha-view:not([hidden]),
+.about-key > .alpha-view {
+  grid-area: 2 / 3;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-width: 40px;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius);
+  overflow: hidden;
+  font-size: 0.9rem;
+}
+
+.alpha-view label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.alpha-view label + label {
+  border-top: 1px solid var(--muted);
+}
+
+.alpha-view label:has(input:checked) {
+  color: var(--bg);
+  background: var(--selected);
+}
+
+.alpha-view label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+}
+
+/* The radio covers its segment, unseen, so that a press anywhere on it is the radio's. */
+.alpha-view input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.alpha-view span {
+  pointer-events: none;
+}
+
+.compound-swap .alpha-compound {
+  grid-area: 2 / 1;
+  grid-template-columns: repeat(3, 44px);
+  justify-content: space-between;
+}
+
+.compound-swap:not(.show-compound) .alpha-compound,
+.compound-swap.show-compound .alpha-pad {
+  display: none;
+}
+
+.compound-swap.show-compound .alpha-lock {
+  visibility: hidden;
+}
+
+.compound-swap .alpha-compound .unit {
+  display: none;
+}
+
+.compound-swap .alpha-compound label {
+  text-align: center;
+}
+
+.compound-swap .alpha-compound .slider-track {
+  padding: 1.25rem 0 0;
+}
+
+.compound-swap .alpha-compound output {
+  top: 0;
+  left: 0;
+  width: 44px;
+  text-align: center;
+  transform: none;
+}
+
+/* With the sliders shown, the warning takes the lock's place above them, not their feet. */
+.compound-swap.show-compound .alpha-warning {
+  top: 8px;
+  bottom: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+}
+
+/* *Line Compound* wraps onto two lines rather than run out of the box. */
+.alpha-add-compound {
+  flex: 0 1 auto;
+  line-height: 1.1;
+}
+
+/* The narrowest box (under about 330 px): tighter gaps, and T_m,B's slider in a 52 px column
+   (alphaPad.ts `TMB_TIGHT`), without T_m,A's note, which the caption gives, so it runs taller. */
+.compound-tight {
+  grid-template-columns: var(--pad) 52px minmax(0, 1fr);
+  column-gap: 6px;
+}
+
+.compound-tight .tmb-note {
+  display: none;
+}
+
+/* Without the note's row and its gap, the slider is exactly as tall as the compound's. */
+.compound-tight .tmb-input {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.compound-tight .alpha-view:not([hidden]) {
+  min-width: 0;
+}
+
+/* Without a compound, the α and T_m,B fields in the box's empty column (alphaPad.ts
+   `FIELDS_MIN`): a name left of each field, with its unit where the column has room, and on a
+   phone the name over the field. */
+.alpha-box-fields {
+  grid-area: 2 / 3;
+  align-self: start;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.alpha-box-fields[hidden] {
+  display: none;
+}
+
+.alpha-box-fields label {
+  display: grid;
+  grid-template-columns: 2.25rem 3.25rem;
+  column-gap: 6px;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.alpha-box-fields sub {
+  font-size: 0.8em;
+}
+
+.alpha-box-fields .unit {
+  display: none;
+}
+
+.alpha-box-fields input {
+  width: 100%;
+  padding: 0 6px;
+  font: inherit;
+  color: var(--fg);
+  appearance: textfield;
+}
+
+.alpha-box-fields input::-webkit-inner-spin-button,
+.alpha-box-fields input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.fields-units .alpha-box-fields label {
+  grid-template-columns: 7rem 5rem;
+}
+
+.fields-units .alpha-box-fields .unit {
+  display: inline;
+}
+
+.fields-units .alpha-box-fields input {
+  appearance: auto;
+}
+
+.fields-stacked .alpha-box-fields {
+  gap: 2px;
+}
+
+.fields-stacked .alpha-box-fields label {
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--plot-font-sm);
+  line-height: 14px;
+}
+
+.fields-stacked .alpha-box-fields input {
+  height: 28px;
+  min-height: 28px;
+}
+
+/* Three names of 14 px, 2 px clear of fields of 28 px, 2 px apart, fit the phone's 138 px pad. */
+.fields-stacked .alpha-box-fields label > span {
+  padding-bottom: 2px;
+}
+
+.fields-stacked .alpha-box-fields sub {
+  line-height: 0;
+  vertical-align: -0.2em;
+}

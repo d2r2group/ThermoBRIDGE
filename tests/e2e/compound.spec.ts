@@ -6,6 +6,7 @@ import {
   expect,
   field,
   menu,
+  openPanel,
   plotArea,
   setCut,
   slicePanel,
@@ -24,11 +25,6 @@ const compoundLabel = (page: Page) => diagram(page).locator(".compound-label tex
 /** The stable boundaries that trace an end of a tie line at the compound. */
 const compoundBoundaries = (page: Page) =>
   diagram(page).locator('path.boundary.stable[data-phases*="C"]');
-
-async function openPanel(page: Page) {
-  await page.locator(".parameters summary").click();
-  await expect(field(page, "alphaL")).toBeVisible();
-}
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./");

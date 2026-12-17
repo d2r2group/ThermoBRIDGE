@@ -352,13 +352,13 @@ describe("the events with a compound", () => {
     const window: PlotWindow = { Tmin: 300, Tmax: 1500 };
     const scanned = scan(params, window);
     expect(scanned.events.find((e) => e.kind === "congruent")!.T).toBeCloseTo(684.7, 1);
-    const naming = namingOf(params, window, scanned);
+    const naming = namingOf(scanned);
     const names = (T: number) => naming.name(sliceHull(params, T)).map((f) => f.name);
     // (n)'s solid has no gap (α_s = 0), so it is one solution on both sides of AB (phase 13).
     expect(names(400)).toEqual(["α", "α + AB", "AB", "AB + α", "α"]);
     expect(names(750)).toEqual(["α"]);
     // With (h)'s gap, which the compound hides, it is α and β (c1).
-    const c1Naming = namingOf(c1, compoundPreset("c1").window, scanOf("c1"));
+    const c1Naming = namingOf(scanOf("c1"));
     expect(c1Naming.solid).toBe("alphaBeta");
   });
 });
@@ -444,7 +444,7 @@ describe("names and the lever rule with a compound", () => {
   it("names the fields of c1, c3 and c4 as plan §9 phase 12 sets out", () => {
     const names = (id: CompoundPresetId, T: number, components = AB) => {
       const p = compoundPreset(id);
-      return namingOf(p.params, p.window, scanOf(id), components)
+      return namingOf(scanOf(id), components)
         .name(sliceHull(p.params, T))
         .map((f) => f.name);
     };
@@ -466,20 +466,20 @@ describe("names and the lever rule with a compound", () => {
       },
     );
     const window = { Tmin: 100, Tmax: 1800 };
-    const names = namingOf(params, window, scan(params, window))
+    const names = namingOf(scan(params, window))
       .name(sliceHull(params, 260))
       .map((f) => f.name);
     expect(names).toContain("α₁ + α₂");
   });
 
   it("gives AB 100 % at X_c on c1, a tie line beside it, and three phases at an invariant", () => {
-    const naming = namingOf(c1, compoundPreset("c1").window, scanOf("c1"));
+    const naming = namingOf(scanOf("c1"));
     const events = scanOf("c1").events;
     const at600 = fieldsAt(c1, 600, events);
     expect(lever(0.5, at600, naming)).toMatchObject({
       kind: "single",
       name: "AB",
-      phases: [{ name: "AB", X: 0.5, fraction: 1 }],
+      phases: [{ name: "AB", X: 0.5, f: 1 }],
     });
     const beside = lever(0.51, at600, naming);
     expect(beside.kind).toBe("tie");

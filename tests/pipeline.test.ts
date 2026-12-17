@@ -14,9 +14,10 @@ import { scan, subScan, type Scan } from "../src/physics/events";
 import type { Params } from "../src/physics/gibbs";
 import { PANELS, preset, PRESETS } from "../src/physics/presets";
 import { checkSystem } from "../src/physics/validity";
-import { computeDiagram, Store } from "../src/ui/state";
+import { Store } from "../src/ui/state";
+import { computeDiagram } from "../src/physics/diagram";
 import { prepareSystem } from "../src/ui/systemFields";
-import { parseLink, toLink } from "../src/ui/systemFile";
+import { parseLink, toLink } from "../src/ui/link";
 
 const scans = vi.mocked(scan);
 

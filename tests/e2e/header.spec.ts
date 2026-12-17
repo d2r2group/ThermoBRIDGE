@@ -1,10 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, setWidth, test } from "./fixtures";
-
-async function open(page: Page) {
-  await page.goto("./");
-  await expect(page.locator(".phase-diagram svg")).toBeVisible();
-}
+import { expect, open, setWidth, test } from "./fixtures";
 
 /** The colour of the region bitmap's top-left pixel, in the liquid field of (h). */
 const regionPixel = (page: Page) =>
@@ -120,12 +115,12 @@ test("the header compacts, and then moves the main row under the logo, as the sc
   // ΔG^M mark. The widths are the page's, inside its 16 px padding on either side.
   const steps = [
     [1248, false, true, false],
-    [944, false, true, false],
-    [943, false, false, false],
-    [713, false, false, false],
-    [712, true, false, false],
-    [370, true, false, false],
-    [369, true, false, true],
+    [988, false, true, false],
+    [987, false, false, false],
+    [757, false, false, false],
+    [756, true, false, false],
+    [414, true, false, false],
+    [413, true, false, true],
     [343, true, false, true],
   ] as const;
   // A classic scrollbar narrows the page, not the window, and the header follows the page; 15 px
@@ -147,6 +142,44 @@ test("the header compacts, and then moves the main row under the logo, as the sc
       expect(got.logoHeight, `${width}`).toBeCloseTo(36, 0);
       expect(got.menu, `${width}`).toBeGreaterThanOrEqual(143);
     }
+  }
+});
+
+test("below 340 px the mode toggle takes a row of its own, so the mark keeps its size", async ({
+  page,
+}) => {
+  await open(page);
+  // Page widths, inside the 16 px padding: the logo's line holds the mark, ⓘ, the toggle and the
+  // theme button down to 340 px; below, the toggle moves between that line and the main row.
+  for (const [pageWidth, own] of [
+    [343, false],
+    [340, false],
+    [339, true],
+    [320, true],
+    [248, true],
+  ] as const) {
+    const width = pageWidth + 32;
+    await setWidth(page, width);
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    const mark = await box("header .logo-narrow");
+    const toggle = await box("header .mode-toggle");
+    const row = await box(".main-row");
+    expect(mark.width, `${width}`).toBeCloseTo(56, 0);
+    expect(mark.height, `${width}`).toBeCloseTo(36, 0);
+    if (own) {
+      expect(toggle.y, `${width}`).toBeGreaterThanOrEqual(mark.y + mark.height);
+      expect(row.y, `${width}`).toBeGreaterThanOrEqual(toggle.y + toggle.height);
+      // At the page's left edge, under the logo.
+      expect(Math.abs(toggle.x - mark.x), `${width}`).toBeLessThan(1);
+    } else {
+      expect(Math.abs(toggle.y + toggle.height / 2 - (mark.y + mark.height / 2))).toBeLessThan(3);
+    }
+    // Once the plots have followed the new width, nothing scrolls sideways.
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
+        message: `${width}`,
+      })
+      .toBeLessThanOrEqual(width);
   }
 });
 

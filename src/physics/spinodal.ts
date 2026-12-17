@@ -8,8 +8,9 @@
 import { criticalT, curves, LIQUID, R, type Params, type PhaseId } from "./gibbs";
 import type { PlotWindow } from "./plotWindow";
 import { AT_INVARIANT, fieldsAt } from "./cut";
-import { scan as scanWindow, type Scan } from "./events";
-import { binodal, holdsLiquid, type Field } from "./hull";
+import type { Scan } from "./events";
+import { bracketRoot } from "./roots";
+import { binodal, holdsLiquid, spanOf, type Field } from "./hull";
 
 /** A visible piece of a spinodal, X increasing. */
 export interface SpinodalRun {
@@ -76,7 +77,7 @@ function onOrInsideSpinodal(alpha: number, T: number, X: number): boolean {
 /** Whether a field of `fields` that holds X has liquid in it. */
 function withLiquid(fields: readonly Field[], X: number): boolean {
   return fields.some((f) => {
-    const [lo, hi] = f.kind === "single" ? f.X : [f.ends[0].X, f.ends[1].X];
+    const [lo, hi] = spanOf(f);
     return holdsLiquid(f) && X >= lo && X <= hi;
   });
 }
@@ -132,11 +133,8 @@ function hiddenFromSteps(scanned: Scan, T: number, X: number): boolean | null {
 }
 
 /** The visible runs of every phase's spinodal over the window (plan §3), each phase in turn. */
-export function spinodal(
-  params: Params,
-  window: PlotWindow,
-  scanned: Scan = scanWindow(params, window),
-): SpinodalRun[] {
+export function spinodal(scanned: Scan): SpinodalRun[] {
+  const { params, window } = scanned;
   const out: SpinodalRun[] = [];
   for (const c of curves(params, window.Tmin)) {
     out.push(...phaseSpinodal(params, window, c.id, c.alpha, scanned));
@@ -179,14 +177,12 @@ function phaseSpinodal(
   };
 
   // Where visibility changes between two samples, the edge by bisection, on the visible side.
-  const edge = (shown: number, hidden: number) => {
-    for (let k = 0; k < BISECT; k++) {
-      const mid = 0.5 * (shown + hidden);
-      if (visible(mid, false)) shown = mid;
-      else hidden = mid;
-    }
-    return shown;
-  };
+  const edge = (shown: number, hidden: number) =>
+    bracketRoot((X) => (visible(X, false) ? 1 : -1), shown, hidden, {
+      maxIter: BISECT,
+      fa: 1,
+      fb: -1,
+    }).a;
 
   const runs: SpinodalRun[] = [];
   let run: SpinodalRun["points"] | null = null;

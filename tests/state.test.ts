@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { preset } from "../src/physics/presets";
-import { cutAfterKey, snapCut } from "../src/ui/cutDrag";
+import { cutAfterKey, invariantXs, snapCut, snapX } from "../src/ui/cutDrag";
 import { TAt, yOf } from "../src/ui/geometry";
 import { labelsShown } from "../src/ui/controls";
 import { Store } from "../src/ui/state";
@@ -125,6 +125,25 @@ describe("the marked points' magnet", () => {
     expect(snapCut(890, [634.2, 900], window, size, 6)).toBe(900);
     expect(snapCut(890, [], window, size, 6)).toBe(890);
   });
+
+  it("pulls a dragged X₀ onto the nearest invariant composition within the radius only", () => {
+    // 500 px wide: 0.002 a pixel, so 2 px is 0.004.
+    expect(snapX(0.403, [0.4, 0.7], 500, 2)).toBe(0.4);
+    expect(snapX(0.405, [0.4, 0.7], 500, 2)).toBe(0.405);
+    expect(snapX(0.403, [0.4, 0.7], 0, 2)).toBe(0.403);
+  });
+
+  it("takes the invariants' phase compositions in the window, inside the composition range", () => {
+    const store = new Store(preset("h"));
+    const { events } = store.state.diagram.scan;
+    const eutectic = events.find((e) => e.kind === "eutectic")!;
+    const Xs = invariantXs(events, store.state.window);
+    for (const p of eutectic.points) expect(Xs).toContain(p.X);
+    expect(Xs.every((X) => X > 0 && X < 1)).toBe(true);
+    expect(invariantXs(events, { Tmin: eutectic.T + 1, Tmax: eutectic.T + 2 })).not.toContain(
+      eutectic.points[1]!.X,
+    );
+  });
 });
 
 describe("geometry", () => {
@@ -148,5 +167,53 @@ describe("geometry", () => {
     expect(store.state.diagram.metastable).toEqual([]);
     expect(store.state.diagram.spinodals).toEqual([]);
     expect(store.state.metastableAtCut).toEqual([]);
+  });
+});
+
+describe("Store.watch and Store.select (R1)", () => {
+  it("watch calls back only when one of its keys changed, until unsubscribed", () => {
+    const store = new Store(preset("h"));
+    const seen: [number, number][] = [];
+    const off = store.watch(["cut", "X0"], (s, prev) => seen.push([s.cut, prev.cut]));
+    store.setShowMetastable(false);
+    expect(seen).toEqual([]);
+    store.setCut(700);
+    store.setX0(0.3);
+    expect(seen).toEqual([
+      [700, 900],
+      [700, 700],
+    ]);
+    off();
+    store.setCut(600);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("select calls back when the derived value changes by its equality", () => {
+    const store = new Store(preset("h"));
+    const below: [boolean, boolean][] = [];
+    store.select(
+      (s) => s.cut < 700,
+      (value, prev) => below.push([value, prev]),
+    );
+    store.setCut(800);
+    store.setCut(650);
+    store.setCut(600);
+    store.setCut(750);
+    expect(below).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    // A custom equality: whole hundreds of kelvins.
+    const hundreds: number[] = [];
+    const off = store.select(
+      (s) => s.cut,
+      (value) => hundreds.push(value),
+      (a, b) => Math.floor(a / 100) === Math.floor(b / 100),
+    );
+    store.setCut(760);
+    store.setCut(820);
+    off();
+    store.setCut(500);
+    expect(hundreds).toEqual([820]);
   });
 });

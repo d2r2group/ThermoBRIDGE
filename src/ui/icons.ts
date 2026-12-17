@@ -53,6 +53,13 @@ export const BALANCE =
   '<path d="M12 4v16M8 20h8M4 7h16M4 7l-3 7M4 7l3 7M20 7l-3 7M20 7l3 7"/>' +
   '<path d="M1 14a3 3 0 0 0 6 0zM17 14a3 3 0 0 0 6 0z"/>';
 
+/** A triangle pointing right: Play, in the cooling mode's slider row. */
+export const PLAY = '<path d="M6 4l14 8-14 8z"/>';
+/** Two bars: Pause. */
+export const PAUSE = '<path d="M8 4v16M16 4v16"/>';
+/** A bar and a triangle pointing left, back to the start: Restart. */
+export const RESTART = '<path d="M5 4v16M19 4 8 12l11 8z"/>';
+
 /** Path data of the up/down chevrons on the cut handle's 11 px knob, centered on (0, 0). */
 export const HANDLE_GRIP = "M-3.5,-1.5L0,-5L3.5,-1.5M-3.5,1.5L0,5L3.5,1.5";
 

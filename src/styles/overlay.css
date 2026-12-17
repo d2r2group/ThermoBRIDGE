@@ -273,8 +273,11 @@ html:has(.overlay[open]) {
   padding-right: 0;
 }
 
+/* The export row is a size container (parameters.css), which takes no width from its buttons, so
+   its copy is given the key's, as are Apply's and the file actions'. */
 .about-key > .apply,
-.about-key > .file-actions {
+.about-key > .file-actions,
+.about-key > .export-row {
   flex: 1;
 }
 
