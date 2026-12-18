@@ -121,7 +121,7 @@ export function createMicrostructure(box: HTMLElement, store: Store): PanelHandl
       const rules = state.diagram.naming;
       const micro = layoutFor(cooling.ledger, at, cooling.X0, state.cut, side);
       paint = paintOf(micro, tintsOf(cooling.ledger, rules), side, prefix);
-      items = keyOf(cooling.ledger, at, rules);
+      items = keyOf(cooling.ledger, at, rules, micro.swapped);
     }
     drawPieces(pieces, defs, paint);
     drawKey(key, items, side, margin);

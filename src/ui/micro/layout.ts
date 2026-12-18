@@ -14,8 +14,8 @@
 // grows by their area, so that what they cover leaves the host its own; what forms inside a droplet
 // (a rim, a colony) rings the droplets in turn. Where what is scattered outweighs its host (over
 // 60 % of the ring, or the host has gone), discs could not fill their share: the largest fills the
-// ring and the rest are scattered over it. A host that has gone and holds nothing but what is
-// scattered hands that to its own host.
+// ring and the rest are scattered over it; the key then names both as drawn (`swapped`). A host
+// that has gone and holds nothing but what is scattered hands that to its own host.
 
 import { type ConstituentAt, type ConstituentKind, type Ledger } from "../../physics/constituents";
 import {
@@ -58,9 +58,17 @@ export interface Piece {
   period: number;
 }
 
+/**
+ * A constituent the swap draws the other way round: what is scattered filling its host's ring
+ * ("fills"), or the host scattered over it ("strewn").
+ */
+export type Swap = "fills" | "strewn";
+
 /** The microstructure at one T: its pieces in the order they are painted. */
 export interface Micro {
   pieces: Piece[];
+  /** The constituents the swap drew the other way round, which the key names as drawn. */
+  swapped: Map<number, Swap>;
 }
 
 /** Constituents scattered over their host, not ringed. */
@@ -237,7 +245,14 @@ const SWAP = 0.6;
 const ownOf = (n: Node): Node => ({ ...n, total: n.ownTotal, children: [] });
 
 /** Places `n`, which fills `region`, appending its pieces in the order they are painted. */
-function arrange(n: Node, region: Region, side: number, X0: number, out: Piece[]): void {
+function arrange(
+  n: Node,
+  region: Region,
+  side: number,
+  X0: number,
+  out: Piece[],
+  swapped: Map<number, Swap>,
+): void {
   const period = LAMELLA_PX / side;
   let scattered = n.children.filter((c) => SCATTERED.includes(c.kind) && c.total > 0);
   const layers = n.children.filter((c) => !SCATTERED.includes(c.kind) && c.total > 0);
@@ -253,9 +268,12 @@ function arrange(n: Node, region: Region, side: number, X0: number, out: Piece[]
   ) {
     filler = scattered.reduce((m, c) => (c.total > m.total ? c : m));
     scattered = scattered.filter((c) => c !== filler);
+    swapped.set(filler.id, "fills");
   } else if (n.ownTotal > 0 && scattered.length === 1 && strewn / (n.ownTotal + strewn) > SWAP) {
     filler = scattered[0]!;
     scattered = [ownOf(n)];
+    swapped.set(filler.id, "fills");
+    swapped.set(n.id, "strewn");
   }
   const own = n.ownTotal > 0 || filler !== null;
   const items: { node: Node | null; amount: number; rank: number }[] = layers
@@ -279,10 +297,10 @@ function arrange(n: Node, region: Region, side: number, X0: number, out: Piece[]
   let ownRegion: Region | null = null;
   items.forEach((item, k) => {
     const part = parts[k]!;
-    if (item.node) arrange(item.node, part, side, X0, out);
+    if (item.node) arrange(item.node, part, side, X0, out, swapped);
     else if (filler) {
       ownRegion = part;
-      arrange(filler, part, side, X0, out);
+      arrange(filler, part, side, X0, out, swapped);
     } else {
       ownRegion = part;
       out.push({ constituent: n.id, kind: n.kind, region: part, phases: n.own, period });
@@ -302,7 +320,7 @@ function arrange(n: Node, region: Region, side: number, X0: number, out: Piece[]
     );
     taken.push(...discs);
     if (discs.length === 0) continue;
-    arrange(c, { family: discFamily(discs), k0: 0, k1: 1 }, side, X0, out);
+    arrange(c, { family: discFamily(discs), k0: 0, k1: 1 }, side, X0, out, swapped);
   }
 }
 
@@ -315,9 +333,10 @@ export function layoutMicro(
   cells: Family = cellsOf(X0),
 ): Micro {
   const pieces: Piece[] = [];
+  const swapped = new Map<number, Swap>();
   const root = treeOf(l, at);
-  if (root.total > 0) arrange(root, { family: cells, k0: 0, k1: 1 }, side, X0, pieces);
-  return { pieces };
+  if (root.total > 0) arrange(root, { family: cells, k0: 0, k1: 1 }, side, X0, pieces, swapped);
+  return { pieces, swapped };
 }
 
 /**

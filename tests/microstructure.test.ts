@@ -7,7 +7,7 @@ import { constituentsAt, ledger, type Ledger } from "../src/physics/constituents
 import { scan } from "../src/physics/events";
 import { fields, mixtureNames } from "../src/physics/fields";
 import { coolingPath } from "../src/physics/path";
-import { preset, PRESETS, type Preset } from "../src/physics/presets";
+import { preset, PRESETS, type Preset, type PresetId } from "../src/physics/presets";
 import { coolingSizes } from "../src/ui/coolingLayout";
 import { coolingCuts } from "../src/ui/cutSeries";
 import { cellsOf, seedsOf } from "../src/ui/micro/geometry";
@@ -167,6 +167,31 @@ describe("the key", () => {
     expect(items.some((i) => i.text.endsWith("droplets"))).toBe(false);
     expect(items.find((i) => i.text === "liquid")!.tints).toEqual(["l2"]);
     expect(tintsOf(l, rules).size).toBe(l.phases.length);
+  });
+
+  it("tints the matrix and its droplets apart on either side of the liquid gap's X_c", () => {
+    const p = preset("e");
+    for (const X0 of [0.43, 0.585]) {
+      const { l, rules } = ledgerOf(p, X0);
+      const items = keyOf(l, constituentsAt(l, 1150), rules);
+      expect(items).toHaveLength(2);
+      expect(new Set(items.flatMap((i) => i.tints))).toEqual(new Set(["l1", "l2"]));
+    }
+  });
+
+  it("names what the swap drew the other way round as drawn", () => {
+    const named = (id: PresetId, X0: number, T: number) => {
+      const { l, rules } = ledgerOf(preset(id), X0);
+      const at = constituentsAt(l, T);
+      const items = keyOf(l, at, rules, layoutMicro(l, at, X0, 240).swapped);
+      return items.map((i) => i.text);
+    };
+    // Below 60 %, precipitates in their grains; above, the grains as particles in a matrix.
+    expect(named("c7", 0.46, 680)).toEqual(["primary α", "AB precipitates"]);
+    expect(named("c7", 0.46, 660)).toEqual(["α particles", "AB matrix"]);
+    // A syntectic's droplets, their liquid gone, fill the cells inside their rims.
+    expect(named("k", 0.58, 1360)).toEqual(["L₂", "L₁ droplets"]);
+    expect(named("k", 0.58, 1345)).toEqual(["liquid", "α rim"]);
   });
 
   it("rounds shares to whole percentages that add up to 100", () => {

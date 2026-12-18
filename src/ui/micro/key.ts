@@ -6,6 +6,7 @@ import { mixtureNames, type NameRules } from "../../physics/fields";
 import { COMPOUND, LIQUID } from "../../physics/gibbs";
 import { pct } from "../format";
 import { TINY } from "./geometry";
+import type { Swap } from "./layout";
 
 /** The colour of a ledger phase: the solid's two shades, the liquid's two, the compound. */
 export type Tint = "alpha" | "beta" | "l1" | "l2" | "compound";
@@ -37,22 +38,28 @@ function presentAt(l: Ledger, row: Ledger["rows"][number]) {
 const tintCache = new WeakMap<Ledger, Map<number, Tint>>();
 
 /**
- * Each ledger phase's tint, from its name where it first appears, so that it keeps its colour
- * (L₂ droplets stay the darker teal when L₁ has gone).
+ * Each ledger phase's tint, kept for the whole path (L₂ droplets stay the darker teal when L₁ has
+ * gone): from its name where it first shares the mixture with another phase of its PhaseId (L₁ or
+ * L₂, not the "L" it was alone, which would give the matrix of a gap entered right of X_c L₁'s
+ * shade, the same as its L₁ droplets), else from its name where it first appears.
  */
 export function tintsOf(l: Ledger, rules: NameRules): Map<number, Tint> {
   let tints = tintCache.get(l);
   if (tints) return tints;
   tints = new Map();
-  for (const row of l.rows) {
-    const present = presentAt(l, row);
-    const names = mixtureNames(
-      rules,
-      present.map((p) => ({ phase: p.phase, X: row.X[p.id]! })),
-    );
-    present.forEach((p, k) => {
-      if (!tints!.has(p.id)) tints!.set(p.id, tintOf(p.phase, names[k]!));
-    });
+  for (const paired of [true, false]) {
+    for (const row of l.rows) {
+      const present = presentAt(l, row);
+      const names = mixtureNames(
+        rules,
+        present.map((p) => ({ phase: p.phase, X: row.X[p.id]! })),
+      );
+      present.forEach((p, k) => {
+        if (tints!.has(p.id)) return;
+        if (paired && !present.some((q) => q !== p && q.phase === p.phase)) return;
+        tints!.set(p.id, tintOf(p.phase, names[k]!));
+      });
+    }
   }
   tintCache.set(l, tints);
   return tints;
@@ -71,11 +78,21 @@ export interface KeyItem {
 /** "liquid" for L, else the liquid's name. */
 const liquidWord = (name: string) => (name === "L" ? "liquid" : name);
 
-/** A constituent's name in the key, from its kind and its phases' names. */
-function keyText(c: ConstituentAt, names: Map<number, string>): string {
+/**
+ * A constituent's name in the key, from its kind and its phases' names, or as the swap drew it:
+ * what is scattered filling its host's ring as a liquid or a matrix, the host scattered over it as
+ * droplets or particles.
+ */
+function keyText(c: ConstituentAt, names: Map<number, string>, swap?: Swap): string {
   const ps = [...c.phases].sort((a, b) => b.f - a.f);
   const name = names.get(ps[0]!.id) ?? "?";
   const all = ps.map((p) => names.get(p.id) ?? "?");
+  const liquid = ps[0]!.phase === LIQUID;
+  if (swap === "fills") return liquid ? liquidWord(name) : `${name} matrix`;
+  if (swap === "strewn") {
+    if (liquid) return `${name} droplets`;
+    if (c.constituent.kind !== "colony") return `${name} particles`;
+  }
   switch (c.constituent.kind) {
     case "liquid":
       return liquidWord(name);
@@ -93,7 +110,8 @@ function keyText(c: ConstituentAt, names: Map<number, string>): string {
       return `${name} rim`;
     case "colony": {
       const sorted = [...c.phases].sort((a, b) => a.X - b.X).map((p) => names.get(p.id));
-      return `${c.constituent.event ?? "lamellar"} (${sorted.join(" + ")})`;
+      const text = `${c.constituent.event ?? "lamellar"} (${sorted.join(" + ")})`;
+      return swap === "strewn" ? `${text} islands` : text;
     }
   }
   return all.join(" + ");
@@ -115,9 +133,15 @@ export function percentsOf(shares: readonly number[]): number[] {
 
 /**
  * The key for the constituents `at`: one line per name, in the order they formed, so that
- * precipitates in several hosts read as one.
+ * precipitates in several hosts read as one. `swapped` (the layout's) names those the swap drew
+ * the other way round as drawn.
  */
-export function keyOf(l: Ledger, at: readonly ConstituentAt[], rules: NameRules): KeyItem[] {
+export function keyOf(
+  l: Ledger,
+  at: readonly ConstituentAt[],
+  rules: NameRules,
+  swapped?: ReadonlyMap<number, Swap>,
+): KeyItem[] {
   const present = new Map<number, number>();
   for (const c of at) for (const p of c.phases) present.set(p.id, p.X);
   const ids = [...present.keys()].sort((a, b) => a - b);
@@ -135,7 +159,7 @@ export function keyOf(l: Ledger, at: readonly ConstituentAt[], rules: NameRules)
         b.constituent.formedAt - a.constituent.formedAt || a.constituent.id - b.constituent.id,
     );
   for (const c of sorted) {
-    const text = keyText(c, nameOf);
+    const text = keyText(c, nameOf, swapped?.get(c.constituent.id));
     const item = items.get(text);
     if (item) item.share += c.total;
     else {
